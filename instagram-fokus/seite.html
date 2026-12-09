@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instagram Fokus</title>
+<meta name="claude:search" content="Anleitung für ein Safari-Lesezeichen und ein Userscript, das auf der Instagram-Webseite Reels und Feed-Beiträge ausblendet, während Storys, Profile und Chats bleiben. Man kopiert den Code mit einem Knopf und folgt den Schritten fürs iPhone. Ruhige grüne Seite mit einer gezeichneten Handy-Skizze.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, freundlich, wie ein Zettel an der Tür „Bitte nicht stören“.
+   IDEA: ein Handy, auf dem der laute Teil einfach abgedeckt ist.
+   PICTURE: Handy-Skizze: Storys oben sichtbar, Feed mit grünem Tuch abgedeckt, Chat-Knopf frei.
+   COLOUR and TYPE: tiefes Waldgrün, weiß, ein warmes Gelb als Akzent; Instrument Sans.
+   LAYOUT: eine Spalte, Handy oben, dann Schritte mit großen Kopierknöpfen. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1712);--ink:light-dark(#13241a,#e6efe9);--mute:light-dark(#5b6b61,#9fb2a6);--green:light-dark(#1f7a4d,#3fae78);--deep:light-dark(#123d28,#0b2618);--soft:light-dark(#eef5f0,#17241c);--line:light-dark(#d6e3da,#2a3a30);--sun:#f2c14e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",-apple-system,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:760px;margin:0 auto}
+.hero{background:var(--deep);color:#eaf4ee}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:32px;align-items:center}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+.hero p{margin:0 0 10px;color:#c6dccf;max-width:60ch}
+.keep{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding:0;list-style:none}
+.keep li{background:rgba(255,255,255,.1);border-radius:999px;padding:4px 12px;font-size:14px}
+.keep li.no{text-decoration:line-through;opacity:.6}
+.phone{width:100%;max-width:220px;justify-self:center}
+h2{font-size:26px;line-height:1.15;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--mute);margin:0 0 18px}
+.card{border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:22px;background:var(--bg)}
+.card.best{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.tag{display:inline-block;background:var(--green);color:#fff;font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;margin-bottom:8px}
+ol{padding-left:22px;margin:0 0 16px}ol li{margin-bottom:8px}
+b{font-weight:700}
+textarea{width:100%;height:110px;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--soft);color:var(--ink);resize:vertical}
+.copy{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;margin-top:10px;border:0;border-radius:12px;background:var(--green);color:#fff;font:600 16px inherit;font-family:inherit;cursor:pointer}
+.copy:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.ok{margin-left:10px;color:var(--green);font-weight:600}
+.soft{background:var(--soft)}
+.note li{margin-bottom:8px}
+@media(max-width:600px){.hero .wrap{grid-template-columns:1fr}.phone{max-width:170px;order:-1}}
+@media(prefers-reduced-motion:no-preference){.cover{animation:drop .9s ease-out both}@keyframes drop{from{transform:translateY(-30px);opacity:0}}}
+</style>
+</head>
+<body>
+<section class="band hero">
+ <div class="wrap">
+  <div>
+   <h1>Instagram ohne Reels und Feed</h1>
+   <p>Ein Lesezeichen für Safari auf dem iPhone. Ein Tipp, und Reels und Beiträge im Feed verschwinden. Nochmal tippen, und alles ist wieder da.</p>
+   <ul class="keep"><li>Storys</li><li>Profile</li><li>Nachrichten</li><li>Suche</li><li class="no">Reels</li><li class="no">Feed</li></ul>
+  </div>
+  <svg class="phone" viewBox="0 0 220 420" role="img" aria-label="Handy-Skizze: oben Storys, darunter ist der Feed abgedeckt">
+   <rect x="8" y="8" width="204" height="404" rx="30" fill="#0b2618" stroke="#3fae78" stroke-width="3"/>
+   <rect x="20" y="22" width="180" height="376" rx="20" fill="#f6faf7"/>
+   <g fill="none" stroke-width="3">
+    <circle cx="48" cy="66" r="16" stroke="#f2c14e"/><circle cx="90" cy="66" r="16" stroke="#f2c14e"/><circle cx="132" cy="66" r="16" stroke="#f2c14e"/><circle cx="174" cy="66" r="16" stroke="#f2c14e"/>
+   </g>
+   <g class="cover">
+    <rect x="28" y="100" width="164" height="232" rx="12" fill="#1f7a4d"/>
+    <rect x="28" y="100" width="164" height="18" rx="9" fill="#3fae78"/>
+    <text x="110" y="220" text-anchor="middle" fill="#fff" font-size="17" font-weight="700" font-family="Instrument Sans, sans-serif">Feed aus</text>
+   </g>
+   <line x1="28" y1="352" x2="192" y2="352" stroke="#d6e3da" stroke-width="2"/>
+   <path d="M150 370 l26 -10 -10 26 -4 -12z" fill="#123d28"/>
+   <circle cx="64" cy="374" r="9" fill="none" stroke="#123d28" stroke-width="3"/>
+  </svg>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>Gut zu wissen vorab</h2>
+  <p class="lead">Die Instagram-<b>App</b> selbst lässt Apple nicht verändern. Das klappt nur auf <b>instagram.com in Safari</b>. Dort funktionieren Storys, Profile und Chats ganz normal. Tipp: Die App vom Home-Bildschirm entfernen, damit du nicht aus Gewohnheit dort landest.</p>
+
+  <div class="card best">
+   <span class="tag">Einfachster Weg</span>
+   <h2>Als Lesezeichen</h2>
+   <ol>
+    <li>Tippe auf <b>Code kopieren</b>.</li>
+    <li>Öffne in Safari irgendeine Seite, tippe auf das <b>Teilen-Symbol</b> und dann <b>Lesezeichen hinzufügen</b>. Nenne es <b>Instagram Fokus</b> und sichere es unter <b>Favoriten</b>.</li>
+    <li>Öffne die <b>Lesezeichen</b>, tippe auf <b>Bearbeiten</b>, dann auf „Instagram Fokus“. Lösche die Adresse und <b>füge den kopierten Code ein</b>. Fertig.</li>
+    <li>Gehe auf <b>instagram.com</b>, melde dich an und tippe in der Adresszeile auf <b>Instagram Fokus</b> (oder in den Lesezeichen).</li>
+    <li>Unten links erscheint der Knopf <b>„Fokus an“</b>. Antippen schaltet aus und wieder an.</li>
+   </ol>
+   <textarea id="bm" readonly>{{BOOKMARKLET}}</textarea>
+   <button class="copy" type="button" data-for="bm">Code kopieren</button><span class="ok" id="ok-bm" aria-live="polite"></span>
+   <p class="lead" style="margin-top:12px">Nach dem Neuladen der Seite einmal neu antippen. Wer das nicht will, nimmt den Weg darunter.</p>
+  </div>
+
+  <div class="card">
+   <span class="tag">Läuft automatisch</span>
+   <h2>Als Safari-Erweiterung</h2>
+   <ol>
+    <li>Lade die kostenlose App <b>Userscripts</b> aus dem App Store.</li>
+    <li>Einstellungen → <b>Apps → Safari → Erweiterungen → Userscripts</b> einschalten und für <b>instagram.com</b> erlauben.</li>
+    <li>Öffne instagram.com in Safari, tippe links in der Adresszeile auf das <b>Erweiterungs-Symbol</b> → <b>Userscripts</b> → <b>+</b> → <b>Neues JS</b>.</li>
+    <li>Alles darin löschen, den kopierten Code einfügen, <b>Speichern</b>. Seite neu laden.</li>
+   </ol>
+   <textarea id="us" readonly>{{USERSCRIPT}}</textarea>
+   <button class="copy" type="button" data-for="us">Code kopieren</button><span class="ok" id="ok-us" aria-live="polite"></span>
+  </div>
+ </div>
+</section>
+
+<section class="band soft">
+ <div class="wrap">
+  <h2>Was genau passiert</h2>
+  <ul class="note">
+   <li><b>Startseite:</b> Storys oben bleiben, alle Beiträge darunter (auch „Vorschläge für dich“) werden ausgeblendet.</li>
+   <li><b>Reels:</b> der Reels-Knopf verschwindet, die Reels-Seite bleibt leer.</li>
+   <li><b>Suche:</b> das Suchfeld bleibt, das Kachel-Raster mit fremden Beiträgen verschwindet.</li>
+   <li><b>Profile und Nachrichten:</b> bleiben unverändert. Ein Reel, das dir jemand im Chat schickt, kannst du weiterhin öffnen.</li>
+   <li>Nichts wird an Instagram geschickt oder gespeichert, außer ob der Fokus an oder aus ist (nur auf deinem Handy).</li>
+   <li>Ändert Instagram seine Seite, kann es sein, dass etwas wieder auftaucht. Dann kurz Bescheid geben.</li>
+  </ul>
+ </div>
+</section>
+
+<script>
+{
+  for (const b of document.querySelectorAll('.copy')) {
+    b.addEventListener('click', async () => {
+      const id = b.dataset.for, t = document.getElementById(id), ok = document.getElementById('ok-' + id);
+      try { await navigator.clipboard.writeText(t.value); ok.textContent = 'Kopiert'; }
+      catch (e) { t.focus(); t.select(); t.setSelectionRange(0, t.value.length); ok.textContent = 'Markiert, jetzt „Kopieren“ wählen'; }
+      setTimeout(() => { ok.textContent = ''; }, 3000);
+    });
+  }
+}
+</script>
+</body>
+</html>
