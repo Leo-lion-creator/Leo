@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Einkaufsliste</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f6b45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Einkauf">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script>
+// Das iPhone merkt sich ohne Manifest die ganze Adresse samt Einladungscode.
+// Mit Manifest ginge der Code beim Ablegen auf dem Homescreen verloren.
+window.IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (!IS_IOS) document.head.insertAdjacentHTML("beforeend", '<link rel="manifest" href="manifest.webmanifest">');
+</script>
+</head>
+<body>
+<header>
+  <h1>Einkaufsliste</h1>
+  <button id="invite" class="top">Einladen</button>
+  <button id="me" class="pill" aria-label="Mein Name und meine Farbe" hidden></button>
+</header>
+<main>
+  <form id="add">
+    <input id="text" aria-label="Was fehlt?" placeholder="Was fehlt?" autocomplete="off" enterkeyhint="done" maxlength="200">
+    <button aria-label="Hinzufügen">+</button>
+  </form>
+  <p id="status" role="status" hidden></p>
+  <div id="install" class="note" hidden><span></span><button id="installGo" hidden>Hinzufügen</button><button id="installX" aria-label="Hinweis schließen">×</button></div>
+  <div id="last" class="note" hidden><span></span><button id="restore">Zurückholen</button></div>
+  <ul id="list"></ul>
+  <p id="empty" hidden>Die Liste ist leer.</p>
+</main>
+<footer><button id="done" hidden>Einkauf fertig</button></footer>
+
+<div id="toast" role="status" hidden><span></span><button>Rückgängig</button></div>
+
+<dialog id="clear">
+  <h2>Liste zurücksetzen?</h2>
+  <p id="clearInfo"></p>
+  <button id="clearTicked" class="main">Nur Abgehaktes entfernen</button>
+  <button id="clearAll" class="hold"><span>Gedrückt halten: alles löschen</span></button>
+  <button class="plain" data-close>Abbrechen</button>
+</dialog>
+
+<dialog id="who">
+  <h2>Wer bist du?</h2>
+  <div id="people"></div>
+  <form id="profile">
+    <label for="name">Dein Name</label>
+    <input id="name" maxlength="20" autocomplete="off" required>
+    <div id="colors" role="group" aria-label="Deine Farbe"></div>
+    <button class="main">Speichern</button>
+  </form>
+  <button id="whoClose" class="plain" data-close>Abbrechen</button>
+</dialog>
+
+<dialog id="join">
+  <h2>Einladung fehlt</h2>
+  <p>Öffne den Link, den du bekommen hast, oder füge ihn hier ein.</p>
+  <form id="joinForm">
+    <input id="link" aria-label="Einladungslink" autocomplete="off" required>
+    <button class="main">Weiter</button>
+  </form>
+</dialog>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

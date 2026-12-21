@@ -1,0 +1,50 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141815);--ink:light-dark(#17211b,#eef3ef);--soft:light-dark(#5d6961,#a3afa7);--line:light-dark(#e3e8e4,#2c342f);--field:light-dark(#f1f5f2,#212823);--green:#1f6b45;--red:#b3261e}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;min-height:44px;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #5aa9e6;outline-offset:2px}
+header{background:var(--green);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 12px) max(16px,calc(50vw - 304px)) 12px}
+h1{font-size:25px;line-height:1.1;margin:0;flex:1}
+.top{font-size:15px;padding:0 8px}
+.pill{border-radius:99px;color:#fff;font-size:14px;font-weight:600;padding:3px 11px;max-width:8.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+header .pill{min-height:36px;box-shadow:0 0 0 2px #fff}
+main{max-width:640px;margin:auto;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
+#add{display:flex;gap:8px}
+input{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--field);padding:0 16px}
+#add button{flex:none;width:50px;border-radius:12px;background:var(--green);color:#fff;font-size:28px;line-height:1}
+#status{color:var(--soft);font-size:14px;margin:10px 2px 0}
+.note{display:flex;align-items:center;gap:8px;background:var(--field);border-radius:12px;padding:6px 6px 6px 14px;margin-top:12px;font-size:15px}
+.note span{flex:1}.note button{font-weight:600;padding:0 10px;flex:none}
+ul{list-style:none;margin:8px 0 0;padding:0}
+li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.item{flex:1;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 8px 12px 0}
+.item i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center;font:700 15px/1 system-ui;color:transparent}
+.item span{flex:1;overflow-wrap:anywhere}
+.ticked .item i{background:var(--green);border-color:var(--green);color:#fff}
+.ticked .item span{text-decoration:line-through;color:var(--soft)}
+.ticked .pill{opacity:.6}
+.del{flex:none;width:44px;font-size:22px;color:var(--soft)}
+#empty{text-align:center;color:var(--soft);margin-top:18vh}
+footer{position:fixed;inset:auto 0 0;padding:12px 16px calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center;background:linear-gradient(transparent,var(--bg) 35%);pointer-events:none}
+#done{pointer-events:auto;width:100%;max-width:608px;min-height:50px;border-radius:12px;border:2px solid var(--green);background:var(--bg);font-weight:600}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:480px;margin:auto;display:flex;align-items:center;gap:8px;background:light-dark(#17211b,#eef3ef);color:light-dark(#fff,#17211b);border-radius:12px;padding:6px 8px 6px 16px;font-size:15px}
+#toast span{flex:1;overflow-wrap:anywhere}#toast button{font-weight:700;padding:0 10px}
+dialog{width:min(400px,calc(100vw - 32px));border:0;border-radius:18px;padding:22px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0009}
+h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 16px;color:var(--soft)}
+.main,.hold,.plain{width:100%;min-height:50px;border-radius:12px;margin-top:10px;font-weight:600}
+.main{background:var(--green);color:#fff}.main:disabled{opacity:.4}
+.plain{font-weight:400}
+.hold{position:relative;overflow:hidden;background:light-dark(#fbe9e7,#451d1a);color:light-dark(#8c1d18,#ffd9d5);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hold::before{content:"";position:absolute;inset:0;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .15s}
+.hold.on::before{transform:scaleX(1);transition:transform 1.5s linear}
+.hold span{position:relative;pointer-events:none}.hold.on{color:#fff;text-shadow:0 0 4px #0009}
+#people{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+#people:empty{display:none}
+#people .pill{font-size:17px;padding:8px 18px;min-height:44px}
+label{display:block;margin:12px 0 6px}
+#colors{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
+#colors button{width:44px;height:44px;border-radius:50%;border:4px solid var(--bg)}
+#colors [aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}

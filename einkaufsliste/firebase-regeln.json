@@ -1,0 +1,9 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "listen": {
+      "FAMILIEN-CODE": { ".read": true, ".write": true }
+    }
+  }
+}
