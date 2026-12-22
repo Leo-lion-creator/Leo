@@ -13,16 +13,15 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <script>
-// Das iPhone merkt sich ohne Manifest die ganze Adresse samt Einladungscode.
-// Mit Manifest ginge der Code beim Ablegen auf dem Homescreen verloren.
+// Das iPhone bekommt ein Manifest ohne start_url: So merkt es sich die ganze Adresse samt Einladungscode.
 window.IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-if (!IS_IOS) document.head.insertAdjacentHTML("beforeend", '<link rel="manifest" href="manifest.webmanifest">');
+document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manifest${IS_IOS ? "-ios" : ""}.webmanifest">`);
 </script>
 </head>
 <body>
 <header>
   <h1>Einkaufsliste</h1>
-  <button id="invite" class="top">Einladen</button>
+  <button id="menuGo" class="top">Menü</button>
   <button id="me" class="pill" aria-label="Mein Name und meine Farbe" hidden></button>
 </header>
 <main>
@@ -33,7 +32,7 @@ if (!IS_IOS) document.head.insertAdjacentHTML("beforeend", '<link rel="manifest"
   <p id="status" role="status" hidden></p>
   <div id="install" class="note" hidden><span></span><button id="installGo" hidden>Hinzufügen</button><button id="installX" aria-label="Hinweis schließen">×</button></div>
   <div id="last" class="note" hidden><span></span><button id="restore">Zurückholen</button></div>
-  <ul id="list"></ul>
+  <div id="list"></div>
   <p id="empty" hidden>Die Liste ist leer.</p>
 </main>
 <footer><button id="done" hidden>Einkauf fertig</button></footer>
@@ -60,6 +59,38 @@ if (!IS_IOS) document.head.insertAdjacentHTML("beforeend", '<link rel="manifest"
   <button id="whoClose" class="plain" data-close>Abbrechen</button>
 </dialog>
 
+<dialog id="menu">
+  <h2>Menü</h2>
+  <button id="shop" class="row" hidden>Ich gehe einkaufen<small>Sagt allen anderen Bescheid</small></button>
+  <button id="regularGo" class="row">Regelmäßige Sachen<small>Kommen automatisch auf die Liste</small></button>
+  <button id="push" class="row" hidden>Nachrichten<small></small></button>
+  <button id="invite" class="row">Familie einladen<small>Link verschicken</small></button>
+  <button class="plain" data-close>Schließen</button>
+</dialog>
+
+<dialog id="regular">
+  <h2>Regelmäßige Sachen</h2>
+  <p>Kommen am gewählten Tag automatisch auf die Liste.</p>
+  <ul id="regularList"></ul>
+  <form id="regularForm">
+    <label for="regText">Neue Sache</label>
+    <input id="regText" maxlength="200" autocomplete="off" placeholder="z. B. Milch" required>
+    <div class="two">
+      <select id="regEvery" aria-label="Wie oft"><option value="7">jede Woche</option><option value="14">alle 2 Wochen</option><option value="28">alle 4 Wochen</option></select>
+      <select id="regDay" aria-label="Wochentag"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select>
+    </div>
+    <button class="main">Hinzufügen</button>
+  </form>
+  <button class="plain" data-close>Schließen</button>
+</dialog>
+
+<dialog id="dept">
+  <h2></h2>
+  <p>In welcher Abteilung steht das?</p>
+  <div id="depts"></div>
+  <button class="plain" data-close>Abbrechen</button>
+</dialog>
+
 <dialog id="join">
   <h2>Einladung fehlt</h2>
   <p>Öffne den Link, den du bekommen hast, oder füge ihn hier ein.</p>
@@ -69,6 +100,7 @@ if (!IS_IOS) document.head.insertAdjacentHTML("beforeend", '<link rel="manifest"
   </form>
 </dialog>
 <script src="config.js"></script>
+<script src="abteilungen.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

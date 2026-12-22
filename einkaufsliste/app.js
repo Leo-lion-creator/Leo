@@ -65,6 +65,7 @@ async function flush() {
   } catch { /* kein Netz: bleibt in der Warteschlange */ }
   sending = false;
   render();
+  noteSoon();
 }
 function connect() {
   if (!DB || !code) return;
@@ -76,8 +77,10 @@ function connect() {
     server = fn(path, data);
     loaded = online = true; denied = false;
     store.set("server", server);
+    addDue();
     render();
     flush();
+    syncPush();
   };
   es.addEventListener("put", got((path, data) => put(server, path, data)));
   es.addEventListener("patch", got((path, data) => applyPatch(server, data, path)));
@@ -103,24 +106,64 @@ function pill(person, tag = "span") {
   p.style.background = person?.color || "#56616e";
   return p;
 }
+function itemRow(i, people) {
+  const li = el("li", i.done ? "ticked" : "");
+  const b = el("button", "item"), q = i.q || 1;
+  b.setAttribute("aria-pressed", !!i.done);
+  b.append(el("i", "", "✓"), el("span", "", i.t));
+  b.onclick = () => change({ [`items/${i.id}/done`]: i.done ? null : true });
+  li.append(b);
+  if (!i.done) {
+    const box = el("div", "qty"), less = el("button", "", "−"), more = el("button", "", "+");
+    less.setAttribute("aria-label", "Weniger " + i.t);
+    more.setAttribute("aria-label", "Mehr " + i.t);
+    less.disabled = q <= 1; more.disabled = q >= 99;
+    less.onclick = () => change({ [`items/${i.id}/q`]: q > 2 ? q - 1 : null });
+    more.onclick = () => change({ [`items/${i.id}/q`]: q + 1 });
+    box.append(less, el("output", "", q), more);
+    li.append(box);
+  } else if (q > 1) li.append(el("span", "times", q + "×"));
+  const p = pill(people[i.by], "button");
+  p.setAttribute("aria-label", `Von ${people[i.by]?.name || "?"}. Abteilung ändern`);
+  p.onclick = () => openDept(i.t);
+  const x = el("button", "del", "×");
+  x.setAttribute("aria-label", i.t + " entfernen");
+  x.onclick = () => {
+    const { id, ...data } = i;
+    change({ [`items/${id}`]: null });
+    toast(`„${i.t}“ entfernt`, () => change({ [`items/${id}`]: data }));
+  };
+  li.append(p, x);
+  return li;
+}
+let drawn;
+function drawList(all, people, learned) {
+  // Nur neu zeichnen, wenn sich etwas geändert hat, sonst gehen schnelle Tipper auf + verloren.
+  const now = JSON.stringify([all, people, learned]);
+  if (now === drawn) return;
+  drawn = now;
+  const groups = new Map([...DEPT_NAMES, "Erledigt"].map(d => [d, []]));
+  for (const i of all) groups.get(i.done ? "Erledigt" : deptOf(i.t, learned)).push(i);
+  $("list").replaceChildren(...[...groups].filter(([, g]) => g.length).flatMap(([name, g]) => {
+    const ul = el("ul");
+    ul.append(...g.map(i => itemRow(i, people)));
+    return [el("h3", "", name), ul];
+  }));
+}
+function openDept(text) {
+  const now = deptOf(text, view().depts);
+  $("dept").querySelector("h2").textContent = text;
+  $("depts").replaceChildren(...DEPT_NAMES.map(d => {
+    const b = el("button", "", d);
+    b.setAttribute("aria-pressed", d === now);
+    b.onclick = () => { $("dept").close(); if (d !== now) change({ ["depts/" + wordKey(text)]: d }); };
+    return b;
+  }));
+  $("dept").showModal();
+}
 function render() {
   const s = view(), all = items(s), people = s.people || {};
-  $("list").replaceChildren(...all.map(i => {
-    const li = el("li", i.done ? "ticked" : "");
-    const b = el("button", "item");
-    b.setAttribute("aria-pressed", !!i.done);
-    b.append(el("i", "", "✓"), el("span", "", i.t));
-    b.onclick = () => change({ [`items/${i.id}/done`]: i.done ? null : true });
-    const x = el("button", "del", "×");
-    x.setAttribute("aria-label", i.t + " entfernen");
-    x.onclick = () => {
-      const { id, ...data } = i;
-      change({ [`items/${id}`]: null });
-      toast(`„${i.t}“ entfernt`, () => change({ [`items/${id}`]: data }));
-    };
-    li.append(b, pill(people[i.by]), x);
-    return li;
-  }));
+  drawList(all, people, s.depts || {});
   $("empty").hidden = all.length > 0 || !loaded;
   $("done").hidden = !all.length;
   $("me").hidden = !people[me];
@@ -153,18 +196,26 @@ function toast(text, undo) {
 }
 
 /* ---------- Hinzufügen ---------- */
+// „3 Äpfel“ und „3x Milch“ werden zur Menge, „2 l Milch“ oder „500 g Mehl“ nicht.
+function splitAmount(w) {
+  const m = /^(\d{1,2})\s*[x×]?\s+(?!(?:l|ml|cl|g|kg|liter|gramm|kilo|pfund|pack|packung|packungen|dosen?|flaschen?|kisten?|tüten?|gläser|glas|bund|becher|stück|er)\b)(\D.*)$/i.exec(w) || /^(\d{1,2})\s*[x×]\s*(.+)$/i.exec(w);
+  return m && +m[1] ? { t: m[2].trim(), q: +m[1] } : { t: w, q: 1 };
+}
 $("add").onsubmit = e => {
   e.preventDefault();
   // Komma trennt Einträge, aber nicht in „1,5 l Milch“.
   const words = $("text").value.split(/,(?!\d)/).map(w => w.trim()).filter(Boolean);
   const have = new Set(items(view()).filter(i => !i.done).map(i => i.t.toLowerCase()));
   const patch = {}, double = [];
-  words.forEach((t, n) => {
+  const added = [];
+  words.forEach((w, n) => {
+    const { t, q } = splitAmount(w);
     if (have.has(t.toLowerCase())) return double.push(t);
     have.add(t.toLowerCase());
-    patch["items/" + newId()] = { t, by: me, at: Date.now() + n };
+    patch["items/" + newId()] = { t, by: me, at: Date.now() + n, ...(q > 1 && { q }) };
+    added.push(q > 1 ? `${q}× ${t}` : t);
   });
-  if (Object.keys(patch).length) change(patch);
+  if (added.length) { change(patch); noteAdded(added); }
   if (double.length) toast(`${double.join(", ")}: steht schon auf der Liste`);
   $("text").value = "";
   $("text").focus();
@@ -250,8 +301,151 @@ $("profile").onsubmit = e => {
 };
 for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
 
+/* ---------- Regelmäßige Sachen ---------- */
+const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const EVERY = { 7: "jeden", 14: "alle 2 Wochen,", 28: "alle 4 Wochen," };
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const plusDays = (iso, n) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return isoDay(d); };
+const firstDay = (day, from = isoDay(new Date())) => plusDays(from, (day - new Date(from + "T12:00").getDay() + 7) % 7);
+const regulars = s => Object.entries(s.regular || {}).filter(([, r]) => r && r.t && r.next);
+// Wer die App als Erstes öffnet, trägt Fälliges ein. Die feste Nummer verhindert doppelte Einträge,
+// wenn zwei Handys das gleichzeitig tun.
+function addDue() {
+  const s = view(), today = isoDay(new Date()), patch = {};
+  const have = new Set(items(s).filter(i => !i.done).map(i => i.t.toLowerCase()));
+  for (const [id, r] of regulars(s)) {
+    if (r.off || r.next > today) continue;
+    if (!have.has(r.t.toLowerCase())) patch[`items/r-${id}-${r.next}`] = { t: r.t, by: r.by, at: Date.now(), ...(r.q > 1 && { q: r.q }) };
+    let next = r.next;
+    while (next <= today) next = plusDays(next, r.every || 7);
+    patch[`regular/${id}/next`] = next;
+  }
+  if (Object.keys(patch).length) change(patch);
+}
+function drawRegular() {
+  $("regularList").replaceChildren(...regulars(view()).map(([id, r]) => {
+    const li = el("li"), name = el("span", "reg", (r.q > 1 ? r.q + "× " : "") + r.t);
+    name.append(el("small", "", `${EVERY[r.every] || "jeden"} ${DAYS[r.day]}`));
+    const sw = el("button", "sw");
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", !r.off);
+    sw.setAttribute("aria-label", r.t);
+    sw.onclick = () => {
+      // Beim Wiedereinschalten nichts Verpasstes nachholen.
+      change(r.off ? { [`regular/${id}/off`]: null, [`regular/${id}/next`]: r.next > isoDay(new Date()) ? r.next : firstDay(r.day) } : { [`regular/${id}/off`]: true });
+      addDue(); drawRegular();
+    };
+    const x = el("button", "del", "×");
+    x.setAttribute("aria-label", r.t + " nicht mehr regelmäßig");
+    x.onclick = () => { change({ ["regular/" + id]: null }); drawRegular(); };
+    li.append(name, sw, x);
+    return li;
+  }));
+}
+$("regularGo").onclick = () => { $("menu").close(); $("regDay").value = new Date().getDay(); drawRegular(); $("regular").showModal(); };
+$("regularForm").onsubmit = e => {
+  e.preventDefault();
+  const { t, q } = splitAmount($("regText").value.trim());
+  if (!t) return;
+  const day = +$("regDay").value;
+  change({ ["regular/" + newId()]: { t, by: me, day, every: +$("regEvery").value, next: firstDay(day), ...(q > 1 && { q }) } });
+  $("regText").value = "";
+  addDue(); drawRegular();
+};
+
+/* ---------- Nachrichten aufs Handy ---------- */
+const RELAY = self.PUSH_RELAY || "";
+const device = store.get("device") || newId();
+store.set("device", device);
+const b64 = x => btoa(typeof x === "string" ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const pushReady = () => !!(DB && RELAY && view().push?.keys);
+const pushOn = () => canPush && Notification.permission === "granted" && !!view().push?.subs?.[device];
+
+async function sendNote(title, body) {
+  const s = view(), keys = s.push?.keys;
+  const subs = Object.entries(s.push?.subs || {}).filter(([d, x]) => d !== device && x.by !== me && x.url);
+  if (!RELAY || !keys || !subs.length) return 0;
+  const send = (url, method, data) => fetch(url, { method, body: JSON.stringify(data), keepalive: true });
+  if (!(await send(`${DB}/listen/${code}/note.json?print=silent`, "PUT", { title, body, by: me, at: Date.now() })).ok) throw new Error("note");
+  const key = await crypto.subtle.importKey("jwk", keys.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const auth = {};
+  for (const [, { url }] of subs) {
+    const aud = new URL(url).origin;
+    if (auth[aud]) continue;
+    const head = b64('{"typ":"JWT","alg":"ES256"}') + "." + b64(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: location.origin }));
+    auth[aud] = `vapid t=${head}.${b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head)))}, k=${keys.pub}`;
+  }
+  const res = await (await send(RELAY, "POST", subs.map(([, { url }]) => ({ url, auth: auth[new URL(url).origin] })))).json();
+  // Abgemeldete Geräte aufräumen
+  const gone = {};
+  for (const r of res) if (r.code === 404 || r.code === 410) for (const [d, x] of subs) if (x.url === r.url) gone["push/subs/" + d] = null;
+  if (Object.keys(gone).length) change(gone);
+  return res.filter(r => r.code >= 200 && r.code < 300).length;
+}
+// Kurz sammeln, damit „Milch“, „Eier“, „Brot“ nacheinander nur eine Nachricht geben.
+let noteTimer;
+const listText = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " und " + a[a.length - 1];
+function noteAdded(names) {
+  if (!pushReady()) return;
+  store.set("note", [...store.get("note", []), ...names]);
+  noteSoon();
+}
+function noteSoon(wait = 4000) {
+  if (!store.get("note", []).length || queue.length) return;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(async () => {
+    const names = store.get("note", []);
+    if (!names.length) return;
+    store.set("note", []);
+    try { await sendNote(`${view().people?.[me]?.name || "Jemand"} hat etwas ergänzt`, listText(names)); } catch {}
+  }, wait);
+}
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && noteSoon(0));
+
+async function saveSub() {
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: view().push.keys.pub });
+  const old = view().push?.subs?.[device];
+  if (old?.url !== sub.endpoint || old?.by !== me) change({ ["push/subs/" + device]: { by: me, url: sub.endpoint } });
+}
+let synced;
+function syncPush() {
+  // Adresse kann sich ändern oder jemand anderes das Handy nutzen.
+  if (synced === me || !me || !pushReady() || !pushOn()) return;
+  synced = me;
+  saveSub().catch(() => {});
+}
+$("push").onclick = async () => {
+  if (pushOn()) {
+    change({ ["push/subs/" + device]: null });
+    try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe(); } catch {}
+    return drawMenu();
+  }
+  if (!canPush) return toast2(IS_IOS ? "Leg die App dafür neu auf den Homescreen: „Einladen“-Link in Safari öffnen, Teilen, „Zum Home-Bildschirm“, „Als Web-App öffnen“ an." : "Dieser Browser kann keine Nachrichten empfangen.");
+  try {
+    if (await Notification.requestPermission() !== "granted") return toast2("Nachrichten sind blockiert. Erlaube sie in den Einstellungen deines Handys unter Mitteilungen.");
+    await saveSub();
+    drawMenu();
+  } catch { toast2("Das hat nicht geklappt. Bitte später noch einmal versuchen."); }
+};
+const toast2 = t => $("push").querySelector("small").textContent = t;
+$("shop").onclick = async () => {
+  $("menu").close();
+  try {
+    const n = await sendNote(`${view().people?.[me]?.name || "Jemand"} geht einkaufen`, "Fehlt noch etwas?");
+    toast(n ? "Die anderen wissen Bescheid" : "Noch niemand hat Nachrichten eingeschaltet");
+  } catch { toast("Das hat nicht geklappt. Hast du Netz?"); }
+};
+function drawMenu() {
+  $("shop").hidden = $("push").hidden = !pushReady();
+  toast2(pushOn() ? "Eingeschaltet. Tippen zum Ausschalten" : "Ausgeschaltet. Tippen zum Einschalten");
+}
+$("menuGo").onclick = () => { drawMenu(); $("menu").showModal(); };
+
 /* ---------- Einladen und Homescreen ---------- */
 $("invite").onclick = async () => {
+  $("menu").close();
   if (!DB) return toast("Einladen geht, sobald die App verbunden ist.");
   const url = inviteUrl();
   try {
@@ -284,6 +478,7 @@ if (DB && !code) {
   $("join").addEventListener("cancel", e => e.preventDefault());
   $("join").showModal();
 } else {
+  if (!DB) addDue();
   render();
   connect();
   flush();
@@ -292,4 +487,4 @@ if (DB && !code) {
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wake());
   setInterval(() => queue.length && flush(), 5000);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js" + (DB && code ? "?l=" + code : "")).catch(() => {});
