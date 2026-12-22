@@ -30,6 +30,7 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
     <button aria-label="Hinzufügen">+</button>
   </form>
   <p id="status" role="status" hidden></p>
+  <div id="shopping"></div>
   <div id="install" class="note" hidden><span></span><button id="installGo" hidden>Hinzufügen</button><button id="installX" aria-label="Hinweis schließen">×</button></div>
   <div id="last" class="note" hidden><span></span><button id="restore">Zurückholen</button></div>
   <div id="list"></div>
@@ -61,7 +62,7 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
 
 <dialog id="menu">
   <h2>Menü</h2>
-  <button id="shop" class="row" hidden>Ich gehe einkaufen<small>Sagt allen anderen Bescheid</small></button>
+  <button id="shop" class="row"><span></span><small></small></button>
   <button id="regularGo" class="row">Regelmäßige Sachen<small>Kommen automatisch auf die Liste</small></button>
   <button id="push" class="row" hidden>Nachrichten<small></small></button>
   <button id="invite" class="row">Familie einladen<small>Link verschicken</small></button>

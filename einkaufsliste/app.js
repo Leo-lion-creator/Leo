@@ -165,6 +165,7 @@ function openDept(text) {
 function render() {
   const s = view(), all = items(s), people = s.people || {};
   drawList(all, people, s.depts || {});
+  drawShopping(s);
   $("empty").hidden = all.length > 0 || !loaded;
   $("done").hidden = !all.length;
   $("me").hidden = !people[me];
@@ -236,6 +237,7 @@ function clearItems(which) {
   const patch = {}, saved = {};
   for (const { id, ...data } of which) { patch["items/" + id] = null; saved[id] = data; }
   patch.last = { at: Date.now(), by: me, items: saved };
+  if (amShopping()) patch["shopping/" + me] = null; // Einkauf fertig
   $("clear").close();
   change(patch);
 }
@@ -435,15 +437,38 @@ $("push").onclick = async () => {
   } catch { toast2("Das hat nicht geklappt. Bitte später noch einmal versuchen."); }
 };
 const toast2 = t => $("push").querySelector("small").textContent = t;
+// „Ich gehe einkaufen“ gilt höchstens eine Stunde, damit es niemand vergisst.
+const SHOP_TIME = 60 * 60e3;
+const shoppers = s => Object.entries(s.shopping || {}).filter(([id, at]) => s.people?.[id] && Math.abs(Date.now() - at) < SHOP_TIME);
+const amShopping = () => shoppers(view()).some(([id]) => id === me);
+const stopShopping = () => change({ ["shopping/" + me]: null });
+let drawnShop;
+function drawShopping(s) {
+  const now = shoppers(s).map(([id, at]) => [id, s.people[id].name, Math.max(0, Math.floor((Date.now() - at) / 60e3))]);
+  const key = JSON.stringify([now, me]);
+  if (key === drawnShop) return;
+  drawnShop = key;
+  $("shopping").replaceChildren(...now.map(([id, name, min]) => {
+    const box = el("div", "note going"), text = el("span", "", id === me ? "Du bist gerade einkaufen" : `${name} ist gerade einkaufen`);
+    text.append(el("small", "", (min ? `Seit ${min} Min.` : "Gerade los.") + (id === me ? " Endet nach 1 Stunde von selbst." : " Fehlt noch etwas?")));
+    box.append(text);
+    if (id === me) { const b = el("button", "", "Beenden"); b.onclick = stopShopping; box.append(b); }
+    return box;
+  }));
+}
+setInterval(() => drawShopping(view()), 20000);
 $("shop").onclick = async () => {
   $("menu").close();
-  try {
-    const n = await sendNote(`${view().people?.[me]?.name || "Jemand"} geht einkaufen`, "Fehlt noch etwas?");
-    toast(n ? "Die anderen wissen Bescheid" : "Noch niemand hat Nachrichten eingeschaltet");
-  } catch { toast("Das hat nicht geklappt. Hast du Netz?"); }
+  if (amShopping()) return stopShopping();
+  change({ ["shopping/" + me]: Date.now() });
+  let n = 0;
+  try { n = await sendNote(`${view().people?.[me]?.name || "Jemand"} geht einkaufen`, "Fehlt noch etwas?"); } catch {}
+  toast(n ? "Die anderen wissen Bescheid" : "Die anderen sehen es, wenn sie die App öffnen");
 };
 function drawMenu() {
-  $("shop").hidden = $("push").hidden = !pushReady();
+  $("push").hidden = !pushReady();
+  $("shop").firstElementChild.textContent = amShopping() ? "Einkaufen beenden" : "Ich gehe einkaufen";
+  $("shop").lastElementChild.textContent = amShopping() ? "Die Anzeige verschwindet bei allen" : "Sagt allen anderen Bescheid";
   toast2(pushOn() ? "Eingeschaltet. Tippen zum Ausschalten" : "Ausgeschaltet. Tippen zum Einschalten");
 }
 $("menuGo").onclick = () => { drawMenu(); $("menu").showModal(); };
