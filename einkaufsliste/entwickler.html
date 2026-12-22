@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Einkauf Entwickler</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#17211b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entwickler">
+<link rel="apple-touch-icon" href="icon-dev-180.png">
+<link rel="icon" href="icon-dev-180.png">
+<link rel="manifest" href="manifest-entwickler.webmanifest">
+<link rel="stylesheet" href="style.css">
+<style>
+header{background:#17211b}
+h2{margin:28px 0 4px}
+main>p,.sub{color:var(--soft);margin:0 0 8px}
+main .main{margin-top:12px}
+li{padding:12px 0;gap:10px}li>div{flex:1;overflow-wrap:anywhere}li small{margin-top:2px}
+li>button{font-weight:600;padding:0 8px;flex:none}
+textarea{font:inherit;color:inherit;width:100%;border:0;border-radius:12px;background:var(--field);padding:12px 16px;resize:vertical}
+a.main{display:grid;place-items:center;text-decoration:none}
+.old{color:light-dark(#b3261e,#ff9b92);font-weight:600}.ok{color:light-dark(#1f6b45,#7cc79f);font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>Entwickler</h1></header>
+<main>
+  <p id="status" role="status">Verbinde …</p>
+  <h2>Fehler und Wünsche</h2>
+  <p>Von der Familie gemeldet oder von dir notiert.</p>
+  <ul id="reports"></ul>
+  <form id="new">
+    <label for="idea">Neuer Eintrag</label>
+    <textarea id="idea" rows="2" maxlength="1000" required></textarea>
+    <button class="main">Notieren</button>
+  </form>
+  <h2>An Claude geben</h2>
+  <p>Kopiert alle offenen Einträge. Füge sie dann bei Claude in den Chat ein.</p>
+  <button id="copy" class="main">Alles für Claude kopieren</button>
+  <a class="main" href="https://claude.ai/code" target="_blank" rel="noopener">Claude öffnen</a>
+  <h2>Geräte</h2>
+  <p id="online"></p>
+  <ul id="devices"></ul>
+  <button id="ping" class="main">Alle jetzt aktualisieren</button>
+</main>
+<div id="toast" role="status" hidden><span></span></div>
+<script src="config.js"></script>
+<script src="entwickler.js"></script>
+</body>
+</html>

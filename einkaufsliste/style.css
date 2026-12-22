@@ -59,6 +59,7 @@ li small,.row small{display:block;font-size:14px;font-weight:400;color:var(--sof
 dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 .row{display:block;width:100%;text-align:left;font-weight:600;padding:10px 0;border-bottom:1px solid var(--line)}
 .two{display:flex;gap:8px;margin-top:8px}
+textarea{font:inherit;color:inherit;width:100%;border:0;border-radius:12px;background:var(--field);padding:12px 16px;resize:vertical}
 select{font:inherit;color:inherit;flex:1;min-height:50px;border:0;border-radius:12px;background:var(--field);padding:0 10px}
 #depts{display:flex;flex-wrap:wrap;gap:8px}
 #depts button{background:var(--field);border-radius:99px;padding:0 16px;font-size:16px}
