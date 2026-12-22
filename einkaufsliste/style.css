@@ -73,3 +73,5 @@ select{font:inherit;color:inherit;flex:1;min-height:50px;border:0;border-radius:
 .item span,.reg{hyphens:auto;-webkit-hyphens:auto}
 #list h3{margin-top:14px}
 .two select{font-size:16px;padding:0 6px}.two select:first-child{flex:1.25}
+.going{background:#1f66c1;color:#fff;padding-block:10px}
+.going small{display:block;font-size:14px}
