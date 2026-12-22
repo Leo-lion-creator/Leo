@@ -363,9 +363,9 @@ const canPush = "serviceWorker" in navigator && "PushManager" in window && "Noti
 const pushReady = () => !!(DB && RELAY && view().push?.keys);
 const pushOn = () => canPush && Notification.permission === "granted" && !!view().push?.subs?.[device];
 
-async function sendNote(title, body) {
+async function sendNote(title, body, toMe = false) {
   const s = view(), keys = s.push?.keys;
-  const subs = Object.entries(s.push?.subs || {}).filter(([d, x]) => d !== device && x.by !== me && x.url);
+  const subs = Object.entries(s.push?.subs || {}).filter(([d, x]) => x.url && (toMe ? d === device : d !== device && x.by !== me));
   if (!RELAY || !keys || !subs.length) return 0;
   const send = (url, method, data) => fetch(url, { method, body: JSON.stringify(data), keepalive: true });
   if (!(await send(`${DB}/listen/${code}/note.json?print=silent`, "PUT", { title, body, by: me, at: Date.now() })).ok) throw new Error("note");
@@ -428,6 +428,10 @@ $("push").onclick = async () => {
     if (await Notification.requestPermission() !== "granted") return toast2("Nachrichten sind blockiert. Erlaube sie in den Einstellungen deines Handys unter Mitteilungen.");
     await saveSub();
     drawMenu();
+    toast2("Eingeschaltet. Testnachricht kommt gleich …");
+    let n = 0;
+    try { n = await sendNote("Nachrichten sind an", "So sieht es aus, wenn jemand etwas ergänzt.", true); } catch {}
+    toast2(n ? "Eingeschaltet. Tippen zum Ausschalten" : "Eingeschaltet, aber die Testnachricht ging nicht raus. Sag bitte Bescheid.");
   } catch { toast2("Das hat nicht geklappt. Bitte später noch einmal versuchen."); }
 };
 const toast2 = t => $("push").querySelector("small").textContent = t;
