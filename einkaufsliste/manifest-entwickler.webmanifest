@@ -1,0 +1,9 @@
+{
+  "name": "Einkauf Entwickler", "short_name": "Entwickler", "lang": "de",
+  "scope": "./", "display": "standalone",
+  "background_color": "#ffffff", "theme_color": "#17211b",
+  "icons": [
+    { "src": "icon-dev-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-dev-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

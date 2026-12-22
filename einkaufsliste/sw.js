@@ -1,31 +1,34 @@
-// Startet die App auch ohne Netz: erst aus dem Speicher, im Hintergrund auffrischen.
-const CACHE = "einkauf-v3";
-const FILES = ["./", "app.js", "abteilungen.js", "config.js", "style.css", "manifest.webmanifest", "manifest-ios.webmanifest", "icon-192.png"];
+// Startet die App auch ohne Netz. Updates kommen immer als ganzes Paket: Ändert sich version.js,
+// lädt der Browser alle Dateien frisch und die App lädt sich neu.
+importScripts("version.js", "config.js");
+const CACHE = "einkauf-" + self.VERSION;
+const FILES = ["./", "app.js", "abteilungen.js", "version.js", "config.js", "style.css", "manifest.webmanifest", "manifest-ios.webmanifest", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
-// Nach einem Update alte Fassung löschen (nur unsere, die Geschenke-App teilt sich den Speicher) und offene Seiten neu laden.
 self.addEventListener("activate", e => e.waitUntil((async () => {
+  // Nur eigene alte Pakete löschen, die Geschenke-App teilt sich den Speicher.
   const old = (await caches.keys()).filter(k => k.startsWith("einkauf-") && k !== CACHE);
   await Promise.all(old.map(k => caches.delete(k)));
   await self.clients.claim();
-  if (old.length) for (const c of await self.clients.matchAll({ type: "window" })) c.navigate(c.url).catch(() => {});
+  // Versionen 1 bis 3 können sich noch nicht selbst neu laden.
+  if (old.some(k => /^einkauf-v\d$/.test(k))) for (const c of await self.clients.matchAll({ type: "window" })) c.navigate(c.url).catch(() => {});
 })()));
+const CACHED = new Set(FILES.map(f => new URL(f, self.location.href).pathname));
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  // Einladungscode nicht mit abspeichern
-  const key = url.origin + url.pathname;
+  // Mit ?t= fragt die Entwickler-App bewusst am Speicher vorbei.
+  if (e.request.method !== "GET" || url.origin !== location.origin || !CACHED.has(url.pathname) || url.searchParams.has("t")) return;
+  const key = url.origin + url.pathname; // Einladungscode nicht mit abspeichern
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(key);
-    const fresh = fetch(e.request).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
-    if (!hit) return fresh;
-    e.waitUntil(fresh.catch(() => {}));
-    return hit;
+    if (hit) return hit;
+    const r = await fetch(e.request);
+    if (r.ok) c.put(key, r.clone());
+    return r;
   }));
 });
 
 /* ---------- Nachrichten ---------- */
 // Der Anstoß kommt ohne Inhalt an. Den Text holen wir selbst aus der Familienliste.
-importScripts("config.js");
 const code = new URLSearchParams(self.location.search).get("l");
 self.addEventListener("push", e => e.waitUntil((async () => {
   let note;

@@ -65,7 +65,18 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
   <button id="regularGo" class="row">Regelmäßige Sachen<small>Kommen automatisch auf die Liste</small></button>
   <button id="push" class="row" hidden>Nachrichten<small></small></button>
   <button id="invite" class="row">Familie einladen<small>Link verschicken</small></button>
+  <button id="reportGo" class="row">Fehler oder Wunsch melden<small></small></button>
   <button class="plain" data-close>Schließen</button>
+</dialog>
+
+<dialog id="report">
+  <h2>Fehler oder Wunsch</h2>
+  <form id="reportForm">
+    <label for="repText">Was klappt nicht, was fehlt dir?</label>
+    <textarea id="repText" rows="4" maxlength="1000" required></textarea>
+    <button class="main">Abschicken</button>
+  </form>
+  <button class="plain" data-close>Abbrechen</button>
 </dialog>
 
 <dialog id="regular">
@@ -99,6 +110,7 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
     <button class="main">Weiter</button>
   </form>
 </dialog>
+<script src="version.js"></script>
 <script src="config.js"></script>
 <script src="abteilungen.js"></script>
 <script src="app.js"></script>

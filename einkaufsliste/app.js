@@ -81,6 +81,7 @@ function connect() {
     render();
     flush();
     syncPush();
+    syncDevice();
   };
   es.addEventListener("put", got((path, data) => put(server, path, data)));
   es.addEventListener("patch", got((path, data) => applyPatch(server, data, path)));
@@ -443,6 +444,26 @@ function drawMenu() {
 }
 $("menuGo").onclick = () => { drawMenu(); $("menu").showModal(); };
 
+/* ---------- Für die Entwickler-App ---------- */
+const OS = IS_IOS ? "iPhone/iPad" : /Android/.test(navigator.userAgent) ? "Android" : "Computer";
+let lastPing;
+function syncDevice() {
+  const s = view(), d = s.devices?.[device];
+  if (lastPing !== undefined && (s.ping || 0) !== lastPing) checkUpdate();
+  lastPing = s.ping || 0;
+  if (s.people?.[me] && (d?.v !== self.VERSION || d.by !== me || Date.now() - d.at > DAY)) change({ ["devices/" + device]: { by: me, v: self.VERSION, os: OS, at: Date.now() } });
+}
+$("reportGo").onclick = () => { $("menu").close(); $("report").showModal(); };
+$("reportForm").onsubmit = e => {
+  e.preventDefault();
+  const t = $("repText").value.trim();
+  if (!t) return;
+  change({ ["reports/" + newId()]: { t, by: me, at: Date.now(), v: self.VERSION, os: OS } });
+  $("repText").value = "";
+  $("report").close();
+  toast("Danke, ist notiert!");
+};
+
 /* ---------- Einladen und Homescreen ---------- */
 $("invite").onclick = async () => {
   $("menu").close();
@@ -487,4 +508,25 @@ if (DB && !code) {
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wake());
   setInterval(() => queue.length && flush(), 5000);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js" + (DB && code ? "?l=" + code : "")).catch(() => {});
+
+/* ---------- Updates ---------- */
+const checkUpdate = () => navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+if ("serviceWorker" in navigator) {
+  const first = !navigator.serviceWorker.controller;
+  let wait;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (first || wait) return;
+    // Niemanden beim Tippen unterbrechen.
+    const go = () => { if (!$("text").value && !document.querySelector("dialog[open]")) { clearInterval(wait); location.reload(); } };
+    wait = setInterval(go, 2000);
+    go();
+  });
+  navigator.serviceWorker.register("sw.js" + (DB && code ? "?l=" + code : ""), { updateViaCache: "none" }).then(checkUpdate).catch(() => {});
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && checkUpdate());
+  setInterval(checkUpdate, 30 * 60e3);
+}
+const seen = store.get("version");
+if (seen !== self.VERSION) {
+  store.set("version", self.VERSION);
+  if (me) toast(self.NEWS);
+}
