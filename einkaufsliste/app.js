@@ -203,22 +203,25 @@ function splitAmount(w) {
   const m = /^(\d{1,2})\s*[x×]?\s+(?!(?:l|ml|cl|g|kg|liter|gramm|kilo|pfund|pack|packung|packungen|dosen?|flaschen?|kisten?|tüten?|gläser|glas|bund|becher|stück|er)\b)(\D.*)$/i.exec(w) || /^(\d{1,2})\s*[x×]\s*(.+)$/i.exec(w);
   return m && +m[1] ? { t: m[2].trim(), q: +m[1] } : { t: w, q: 1 };
 }
-$("add").onsubmit = e => {
-  e.preventDefault();
-  // Komma trennt Einträge, aber nicht in „1,5 l Milch“.
-  const words = $("text").value.split(/,(?!\d)/).map(w => w.trim()).filter(Boolean);
-  const have = new Set(items(view()).filter(i => !i.done).map(i => i.t.toLowerCase()));
-  const patch = {}, double = [];
-  const added = [];
+// raise: Steht etwas schon drauf, gilt die größere Menge (für Screenshots).
+function addWords(words, raise = false) {
+  const have = new Map(items(view()).filter(i => !i.done).map(i => [i.t.toLowerCase(), i]));
+  const patch = {}, double = [], added = [];
   words.forEach((w, n) => {
-    const { t, q } = splitAmount(w);
-    if (have.has(t.toLowerCase())) return double.push(t);
-    have.add(t.toLowerCase());
-    patch["items/" + newId()] = { t, by: me, at: Date.now() + n, ...(q > 1 && { q }) };
+    const { t, q } = splitAmount(w), key = t.toLowerCase(), old = have.get(key);
+    if (old && !(raise && old.id && q > (old.q || 1))) return double.push(t);
+    if (old) patch[`items/${old.id}/q`] = q;
+    else patch["items/" + newId()] = { t, by: me, at: Date.now() + n, ...(q > 1 && { q }) };
+    have.set(key, {});
     added.push(q > 1 ? `${q}× ${t}` : t);
   });
   if (added.length) { change(patch); noteAdded(added); }
   if (double.length) toast(`${double.join(", ")}: steht schon auf der Liste`);
+}
+$("add").onsubmit = e => {
+  e.preventDefault();
+  // Komma trennt Einträge, aber nicht in „1,5 l Milch“.
+  addWords($("text").value.split(/,(?!\d)/).map(w => w.trim()).filter(Boolean));
   $("text").value = "";
   $("text").focus();
 };
