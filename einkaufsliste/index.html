@@ -50,11 +50,13 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
   <button class="plain" data-close>Abbrechen</button>
 </dialog>
 
-<dialog id="ask" aria-label="Mitteilungen erlauben">
-  <button id="askGo">Mitteilungen erlauben</button>
+<dialog id="ask" aria-labelledby="askTitle">
+  <img src="icon-192.png" alt="" width="64" height="64">
+  <h2 id="askTitle">Mitteilungen erlauben</h2>
   <p id="askInfo" role="status"></p>
-  <button id="askHave">Ich habe es schon</button>
-  <button id="askLater">Jetzt nicht</button>
+  <button id="askGo" class="main">Erlauben</button>
+  <button id="askHave" class="plain">Ich habe es schon</button>
+  <button id="askLater" class="plain">Jetzt nicht</button>
 </dialog>
 
 <dialog id="photo">
