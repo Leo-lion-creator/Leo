@@ -464,7 +464,7 @@ $("push").onclick = async () => {
   } catch { toast2("Das hat nicht geklappt. Bitte später noch einmal versuchen."); }
 };
 
-/* Großer Bildschirm für alle, die noch keine Nachrichten bekommen. Kommt bei jedem Öffnen wieder,
+/* Fenster für alle, die noch keine Nachrichten bekommen. Kommt bei jedem Öffnen wieder,
    außer jemand hat sie im Menü bewusst ausgeschaltet. */
 const isApp = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 let askedAt = 0, askDone = false;
