@@ -80,3 +80,5 @@ select{font:inherit;color:inherit;flex:1;min-height:50px;border:0;border-radius:
 #found [type=checkbox]{flex:none;width:26px;height:26px;min-height:0;margin:0 4px;accent-color:var(--green)}
 #found small{margin:2px 0 0 4px}
 #photoAdd{position:sticky;bottom:0;box-shadow:0 0 0 8px var(--bg)}#photoAdd:disabled{opacity:1;background:var(--field);color:var(--soft)}
+li.long{flex-wrap:wrap;justify-content:flex-end;padding-bottom:8px}.long .item{flex:1 0 100%}
+.cut{margin-right:auto;border-radius:99px;background:var(--green);color:#fff;font-size:15px;font-weight:600;padding:0 16px;min-height:38px}
