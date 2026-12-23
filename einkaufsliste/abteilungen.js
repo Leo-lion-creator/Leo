@@ -3,7 +3,7 @@
 // Ein Wort zählt nur am Wortende: Bei „Apfelsaft“ entscheidet „saft“, nicht „apfel“.
 const DEPTS = {
   "Obst & Gemüse": "apfel äpfel birne banane orange mandarine clementine zitrone limette traube weintraube beere erdbeere himbeere heidelbeere blaubeere kirsche pfirsich nektarine pflaume zwetschge aprikose mango ananas kiwi melone avocado granatapfel granatäpfel feige obst gemüse tomate gurke salat rucola feldsalat paprika karotte möhre mohrrübe kartoffel süßkartoffel zwiebel knoblauch lauch porree zucchini aubergine brokkoli broccoli blumenkohl kohl kohlrabi rosenkohl spinat pilz champignon kürbis sellerie radieschen rettich ingwer spargel fenchel rübe bohnen petersilie basilikum schnittlauch dill koriander kräuter chili minze",
-  "Brot & Backwaren": "brot brötchen semmel toast baguette brezel breze croissant toastbrot knäckebrot wrap tortilla fladenbrot kuchen bagel ciabatta",
+  "Brot & Backwaren": "brot brötchen semmel toast baguette brezel breze croissant toastbrot knäckebrot wrap tortilla fladenbrot kuchen bagel ciabatta brezelrohling rohling laugenstange",
   "Fleisch & Fisch": "fleisch hackfleisch hack hähnchen huhn hühnchen pute putenbrust hähnchenbrust schnitzel steak rind schwein wurst würstchen salami schinken speck bacon aufschnitt leberwurst fisch lachs forelle garnele shrimps gulasch braten bratwurst filet mett",
   "Kühlregal": "milch hafermilch sojamilch mandelmilch butter margarine käse frischkäse mozzarella parmesan feta gouda camembert joghurt jogurt quark sahne schmand creme-fraiche crème-fraîche buttermilch kefir ei eier tofu hummus pudding skyr hefe blätterteig pizzateig buttermilch kakaodrink mascarpone",
   "Tiefkühl": "eis speiseeis pommes tiefkühlpizza tk-pizza pizza fischstäbchen tk-gemüse tiefkühlgemüse eiswürfel",
@@ -36,6 +36,7 @@ function deptOf(text, learned = {}) {
   if (DEPT_NAMES.includes(own)) return own;
   const t = text.toLowerCase();
   if (/passiert|gehackte|geschälte|getrocknete tomate|aus der dose/.test(t)) return "Vorrat";
+  if (/cr[eèé]me\s+fra/.test(t)) return "Kühlregal";
   if (/^tk\b|tiefkühl|gefroren/.test(t)) return "Tiefkühl";
   for (const word of t.match(/[\p{L}-]+/gu) || []) {
     const hit = findWord(word);

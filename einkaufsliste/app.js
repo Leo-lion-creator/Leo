@@ -114,6 +114,13 @@ function itemRow(i, people) {
   b.append(el("i", "", "✓"), el("span", "", i.t));
   b.onclick = () => change({ [`items/${i.id}/done`]: i.done ? null : true });
   li.append(b);
+  if (!i.done && self.isMixedText?.(i.t)) {
+    const cut = el("button", "cut", "Aufteilen");
+    cut.setAttribute("aria-label", "Langen Eintrag in einzelne Sachen aufteilen");
+    cut.onclick = () => openText(i.t, i);
+    li.append(cut);
+    li.classList.add("long");
+  }
   if (!i.done) {
     const box = el("div", "qty"), less = el("button", "", "−"), more = el("button", "", "+");
     less.setAttribute("aria-label", "Weniger " + i.t);
@@ -162,7 +169,8 @@ function openDept(text) {
   }));
   $("dept").showModal();
 }
-function render() {
+function render(fresh) {
+  if (fresh === true) drawn = null;
   const s = view(), all = items(s), people = s.people || {};
   drawList(all, people, s.depts || {});
   drawShopping(s);
@@ -204,23 +212,32 @@ function splitAmount(w) {
   return m && +m[1] ? { t: m[2].trim(), q: +m[1] } : { t: w, q: 1 };
 }
 // raise: Steht etwas schon drauf, gilt die größere Menge (für Screenshots).
-function addWords(words, raise = false) {
-  const have = new Map(items(view()).filter(i => !i.done).map(i => [i.t.toLowerCase(), i]));
-  const patch = {}, double = [], added = [];
+// split: Dieser Eintrag wird durch die neuen ersetzt.
+function addWords(words, raise = false, split = null) {
+  const have = new Map(items(view()).filter(i => !i.done && i.id !== split?.id).map(i => [i.t.toLowerCase(), i]));
+  const patch = {}, back = {}, double = [], added = [];
   words.forEach((w, n) => {
     const { t, q } = splitAmount(w), key = t.toLowerCase(), old = have.get(key);
     if (old && !(raise && old.id && q > (old.q || 1))) return double.push(t);
-    if (old) patch[`items/${old.id}/q`] = q;
-    else patch["items/" + newId()] = { t, by: me, at: Date.now() + n, ...(q > 1 && { q }) };
+    if (old) { patch[`items/${old.id}/q`] = q; back[`items/${old.id}/q`] = old.q || null; }
+    else { const id = "items/" + newId(); patch[id] = { t, by: split?.by || me, at: Date.now() + n, ...(q > 1 && { q }) }; back[id] = null; }
     have.set(key, {});
     added.push(q > 1 ? `${q}× ${t}` : t);
   });
+  if (split) {
+    const { id, ...data } = split;
+    patch["items/" + id] = null; back["items/" + id] = data;
+    change(patch);
+    return toast("Eintrag aufgeteilt", () => change(back));
+  }
   if (added.length) { change(patch); noteAdded(added); }
   if (double.length) toast(`${double.join(", ")}: steht schon auf der Liste`);
 }
 $("add").onsubmit = e => {
   e.preventDefault();
   // Komma trennt Einträge, aber nicht in „1,5 l Milch“.
+  // Langer Text ohne Kommas, z. B. aus „Text scannen“: erst aufteilen und zeigen.
+  if (self.isMixedText?.($("text").value) && openText($("text").value)) return void ($("text").value = "");
   addWords($("text").value.split(/,(?!\d)/).map(w => w.trim()).filter(Boolean));
   $("text").value = "";
   $("text").focus();
