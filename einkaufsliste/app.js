@@ -228,7 +228,7 @@ function addWords(words, raise = false, split = null) {
     const { id, ...data } = split;
     patch["items/" + id] = null; back["items/" + id] = data;
     change(patch);
-    return toast("Eintrag aufgeteilt", () => change(back));
+    return toast(words.length ? "Eintrag aufgeteilt" : "Langer Eintrag entfernt", () => change(back));
   }
   if (added.length) { change(patch); noteAdded(added); }
   if (double.length) toast(`${double.join(", ")}: steht schon auf der Liste`);
