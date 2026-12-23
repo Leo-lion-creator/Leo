@@ -174,6 +174,7 @@ function render(fresh) {
   const s = view(), all = items(s), people = s.people || {};
   drawList(all, people, s.depts || {});
   drawShopping(s);
+  syncWake();
   $("empty").hidden = all.length > 0 || !loaded;
   $("done").hidden = !all.length;
   $("me").hidden = !people[me];
@@ -212,19 +213,67 @@ function splitAmount(w) {
   const m = /^(\d{1,2})\s*[x×]?\s+(?!(?:l|ml|cl|g|kg|liter|gramm|kilo|pfund|pack|packung|packungen|dosen?|flaschen?|kisten?|tüten?|gläser|glas|bund|becher|stück|er)\b)(\D.*)$/i.exec(w) || /^(\d{1,2})\s*[x×]\s*(.+)$/i.exec(w);
   return m && +m[1] ? { t: m[2].trim(), q: +m[1] } : { t: w, q: 1 };
 }
+/* Vorschläge beim Tippen: was die Familie oft einträgt (often/ in der Datenbank), dahinter Gängiges. */
+const COMMON = "Milch,Brot,Eier,Butter,Käse,Joghurt,Bananen,Äpfel,Tomaten,Gurke,Kartoffeln,Zwiebeln,Nudeln,Reis,Mehl,Zucker,Salz,Pfeffer,Paprika,Karotten,Salat,Knoblauch,Zitronen,Hackfleisch,Hähnchen,Wurst,Schinken,Salami,Lachs,Quark,Sahne,Schmand,Frischkäse,Mozzarella,Parmesan,Feta,Hafermilch,Margarine,Brötchen,Toast,Brezeln,Wraps,Müsli,Haferflocken,Cornflakes,Honig,Marmelade,Nutella,Kaffee,Tee,Kakao,Wasser,Mineralwasser,Apfelsaft,Orangensaft,Cola,Limonade,Bier,Wein,Schokolade,Chips,Kekse,Gummibärchen,Eis,Pizza,Pommes,Fischstäbchen,Olivenöl,Öl,Essig,Senf,Ketchup,Mayonnaise,Pesto,Tomatensoße,Tomatenmark,Passierte Tomaten,Thunfisch,Mais,Kichererbsen,Kidneybohnen,Linsen,Brühe,Backpulver,Hefe,Vanillezucker,Puderzucker,Orangen,Mandarinen,Trauben,Erdbeeren,Himbeeren,Heidelbeeren,Birnen,Kiwi,Mango,Avocado,Ananas,Melone,Brokkoli,Blumenkohl,Zucchini,Aubergine,Spinat,Pilze,Champignons,Lauch,Kürbis,Sellerie,Ingwer,Petersilie,Basilikum,Schnittlauch,Klopapier,Küchenrolle,Taschentücher,Zahnpasta,Zahnbürste,Shampoo,Duschgel,Seife,Deo,Spülmittel,Spülmaschinentabs,Waschmittel,Weichspüler,Müllbeutel,Alufolie,Frischhaltefolie,Backpapier,Schwämme,Batterien,Windeln,Feuchttücher,Katzenfutter,Hundefutter,Nüsse,Mandeln,Crème fraîche,Tofu,Hummus,Couscous,Kokosmilch,Speck,Bratwurst,Schnitzel".split(",");
+// „500 g Mehl“ und „2x Mehl“ → „Mehl“
+const AMOUNT_FRONT = /^\d+(?:[.,]\d+)?\s*(?:[x×]|(?:ml|cl|l|kg|g|liter|gramm|kilo|pfund|pack|packung|packungen|dosen?|flaschen?|kisten?|tüten?|gläser|glas|bund|becher|stück)\b)?\s*/i;
+const goodName = t => t.length <= 40 && t.split(" ").length <= 3 && /\p{L}{2}/u.test(t);
+function countOften(patch, names) {
+  const often = view().often || {};
+  for (const name of names) {
+    const t = name.replace(AMOUNT_FRONT, "").trim(), key = wordKey(t), old = often[key];
+    if (!goodName(t)) continue;
+    // Großgeschrieben sieht besser aus als „milch“.
+    patch["often/" + key] = { t: old && /^\p{Lu}/u.test(old.t) ? old.t : t, n: (old?.n || 0) + 1 };
+  }
+}
+function suggestions(text) {
+  const part = text.split(/,(?!\d)/).pop().trimStart(), amount = (AMOUNT_FRONT.exec(part) || [""])[0], q = part.slice(amount.length).toLowerCase();
+  if (q.trim().length < 2) return [];
+  const s = view(), found = new Map(), open = new Set(items(s).filter(i => !i.done).map(i => i.t.toLowerCase()));
+  const add = (t, n) => {
+    const low = t.toLowerCase(), at = low.startsWith(q) ? 1 : low.split(/[\s-]+/).some(w => w.startsWith(q)) ? 0 : -1;
+    if (at >= 0 && !open.has(low) && !(found.get(low)?.n >= n)) found.set(low, { t, n, at });
+  };
+  COMMON.forEach((t, i) => add(t, 1 - i / 1000));
+  // Einmaliges Unbekanntes könnte ein Tippfehler sein, das kommt erst beim zweiten Mal.
+  for (const o of Object.values(s.often || {})) if (o?.t && (o.n > 1 || deptOf(o.t, s.depts) !== OTHER)) add(o.t, o.n);
+  return [...found.values()].sort((a, b) => b.at - a.at || b.n - a.n).slice(0, 3).map(x => ({ t: x.t, amount: amount.trim() }));
+}
+function drawSuggest() {
+  const list = suggestions($("text").value);
+  $("suggest").hidden = !list.length;
+  $("suggest").replaceChildren(...list.map(({ t, amount }) => {
+    const b = el("button", "", t);
+    b.type = "button";
+    b.onpointerdown = e => e.preventDefault(); // Tastatur bleibt offen
+    b.onclick = () => {
+      const parts = $("text").value.split(/,(?!\d)/).slice(0, -1).map(w => w.trim()).filter(Boolean);
+      $("text").value = "";
+      addWords([...parts, amount ? `${amount} ${t}` : t]);
+      drawSuggest();
+      $("text").focus();
+    };
+    return b;
+  }));
+}
+$("text").addEventListener("input", drawSuggest);
+
 // raise: Steht etwas schon drauf, gilt die größere Menge (für Screenshots).
 // split: Dieser Eintrag wird durch die neuen ersetzt.
 function addWords(words, raise = false, split = null) {
   const have = new Map(items(view()).filter(i => !i.done && i.id !== split?.id).map(i => [i.t.toLowerCase(), i]));
-  const patch = {}, back = {}, double = [], added = [];
+  const patch = {}, back = {}, double = [], added = [], names = [];
   words.forEach((w, n) => {
     const { t, q } = splitAmount(w), key = t.toLowerCase(), old = have.get(key);
     if (old && !(raise && old.id && q > (old.q || 1))) return double.push(t);
     if (old) { patch[`items/${old.id}/q`] = q; back[`items/${old.id}/q`] = old.q || null; }
     else { const id = "items/" + newId(); patch[id] = { t, by: split?.by || me, at: Date.now() + n, ...(q > 1 && { q }) }; back[id] = null; }
     have.set(key, {});
+    names.push(t);
     added.push(q > 1 ? `${q}× ${t}` : t);
   });
+  countOften(patch, names);
   if (split) {
     const { id, ...data } = split;
     patch["items/" + id] = null; back["items/" + id] = data;
@@ -238,9 +287,10 @@ $("add").onsubmit = e => {
   e.preventDefault();
   // Komma trennt Einträge, aber nicht in „1,5 l Milch“.
   // Langer Text ohne Kommas, z. B. aus „Text scannen“: erst aufteilen und zeigen.
-  if (self.isMixedText?.($("text").value) && openText($("text").value)) return void ($("text").value = "");
+  if (self.isMixedText?.($("text").value) && openText($("text").value)) { $("text").value = ""; return drawSuggest(); }
   addWords($("text").value.split(/,(?!\d)/).map(w => w.trim()).filter(Boolean));
   $("text").value = "";
+  drawSuggest();
   $("text").focus();
 };
 
@@ -544,11 +594,26 @@ function drawShopping(s) {
     return box;
   }));
 }
-setInterval(() => drawShopping(view()), 20000);
+// Bildschirm bleibt beim Einkaufen an, aber nur auf dem Handy, auf dem „Ich gehe einkaufen“ getippt wurde.
+let awake = null, waking = false;
+async function syncWake() {
+  const at = view().shopping?.[me];
+  const want = !!at && at === store.get("shopHere") && amShopping() && document.visibilityState === "visible";
+  if (!want) { awake?.release().catch(() => {}); awake = null; return; }
+  if (waking || (awake && !awake.released) || !navigator.wakeLock) return;
+  waking = true;
+  try { awake = await navigator.wakeLock.request("screen"); } catch { awake = null; /* z. B. Stromsparmodus: nächster Versuch in 20 Sekunden */ }
+  waking = false;
+  if (awake) syncWake(); // inzwischen beendet?
+}
+document.addEventListener("visibilitychange", syncWake);
+setInterval(() => { drawShopping(view()); syncWake(); }, 20000);
 $("shop").onclick = async () => {
   $("menu").close();
   if (amShopping()) return stopShopping();
-  change({ ["shopping/" + me]: Date.now() });
+  const at = Date.now();
+  store.set("shopHere", at);
+  change({ ["shopping/" + me]: at });
   let n = 0;
   try { n = await sendNote(`${view().people?.[me]?.name || "Jemand"} geht einkaufen`, "Fehlt noch etwas?"); } catch {}
   toast(n ? "Die anderen wissen Bescheid" : "Die anderen sehen es, wenn sie die App öffnen");

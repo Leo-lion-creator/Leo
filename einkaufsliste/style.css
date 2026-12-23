@@ -88,3 +88,5 @@ li.long{flex-wrap:wrap;justify-content:flex-end;padding-bottom:8px}.long .item{f
 #askInfo{margin:0;color:var(--ink)}#askInfo:empty{display:none}
 #askGo{margin-top:14px}
 #askHave,#askLater{min-height:44px;margin-top:4px;font-size:15px;color:var(--soft)}#askLater{margin-top:0}
+#suggest{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#suggest button{background:var(--field);border-radius:99px;padding:0 18px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
