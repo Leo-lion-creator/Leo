@@ -1,6 +1,7 @@
 "use strict";
 // Liest Screenshots und eingefügten Text (Chat, Notizen …) und macht daraus einzelne Einträge mit Mengen.
-// Das Bild bleibt auf dem Gerät: Die Texterkennung aus ocr/ läuft im Browser und wird erst beim ersten Bild geladen.
+// Ist die KI eingerichtet und auf diesem Gerät eingeschaltet, liest Claude über den Dienst (nachrichten-dienst.gs).
+// Sonst und bei Störungen läuft alles auf dem Gerät: Die Texterkennung aus ocr/ wird erst dann geladen.
 
 /* ---------- Text zu Einträgen ---------- */
 const NUMBER = { ein: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, zwölf: 12 };
@@ -189,13 +190,65 @@ async function readImage(file) {
     .map(l => l.words.filter(x => x.confidence > 35).map(x => x.text).join(" ")).filter(Boolean);
 }
 
+/* ---------- KI ---------- */
+let kiReady = store.get("ki", false);
+const kiOn = () => kiReady && !store.get("kiOff");
+const KI_INFO = "Claude (KI) liest mit. Das dauert ein paar Sekunden.";
+async function checkKi() {
+  if (!RELAY || !DB || !code) return;
+  try { kiReady = (await (await fetch(RELAY, { signal: AbortSignal.timeout(20000) })).json()).ki === true; store.set("ki", kiReady); } catch { /* alter Stand gilt weiter */ }
+}
+checkKi();
+// Lange Screenshots in Stücke teilen, sonst wird die Schrift für die KI zu klein.
+async function toJpegs(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const f = Math.min(1, 1000 / img.naturalWidth), H = Math.round(img.naturalHeight * f), W = Math.round(img.naturalWidth * f), out = [];
+    for (let y = 0; y < H && out.length < 8; y += 2000) {
+      const c = document.createElement("canvas");
+      c.width = W; c.height = Math.min(2200, H - y); // 200 Punkte Überlappung
+      const x = c.getContext("2d");
+      x.fillStyle = "#fff";
+      x.fillRect(0, 0, W, c.height);
+      x.drawImage(img, 0, -y, W, H);
+      out.push(c.toDataURL("image/jpeg", .85).split(",")[1]);
+      if (y + 2200 >= H) break;
+    }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function askKi(data) {
+  const r = await (await fetch(RELAY, { method: "POST", body: JSON.stringify({ code, ...data }), signal: AbortSignal.timeout(60000) })).json();
+  if (!Array.isArray(r.sachen)) throw new Error(r.fehler || "Die KI hat nicht geantwortet");
+  return r.sachen.filter(x => x && typeof x.name === "string" && x.name.trim()).map(x => ({
+    t: x.name.trim().slice(0, 200), q: Math.min(99, Math.max(1, Math.round(+x.anzahl) || 1)),
+    sure: x.kaufen !== false, note: x.kaufen === false ? `Notiz: ${x.notiz || "nicht nötig"}` : "",
+  }));
+}
+// Fragt die KI und nimmt bei Störungen den Weg ohne KI. how sagt, wer gelesen hat.
+async function readWith(ask, local) {
+  if (!kiOn()) return { found: await local(), how: "" };
+  try { return { found: await ask(), how: "Gelesen von der KI." }; }
+  catch (e) {
+    const why = /KI|Zugriff/.test(e.message) ? e.message : "Die KI ist nicht erreichbar";
+    return { found: await local(), how: `${why}, deshalb ohne KI gelesen.` };
+  }
+}
+
 /* ---------- Ablauf ---------- */
 let splitItem = null; // Eintrag, der gerade aufgeteilt wird
 function openText(text, item = null) {
   const found = parseLines(text.split(/\r?\n/));
   if (!found.length) return false;
-  photoRun++;
-  drawFound(found, item);
+  const run = ++photoRun;
+  if (!kiOn()) drawFound(found, item);
+  else {
+    photoState("Text wird aufgeteilt …", KI_INFO);
+    readWith(() => askKi({ text }), () => found).then(r => run === photoRun && drawFound(r.found.length ? r.found : found, item, r.how));
+  }
   if (!$("photo").open) $("photo").showModal();
   return true;
 }
@@ -204,15 +257,23 @@ async function openPhotos(files) {
   files = [...files].filter(f => f.type.startsWith("image/"));
   if (!files.length) return;
   const run = ++photoRun;
-  photoState("Bild wird gelesen …", "Beim ersten Mal dauert es etwas länger.");
+  photoState("Bild wird gelesen …", kiOn() ? KI_INFO : "Beim ersten Mal dauert es etwas länger.");
   if (!$("photo").open) $("photo").showModal();
   try {
-    const lines = [];
-    for (const f of files) lines.push(...await readImage(f));
+    const { found, how } = await readWith(async () => {
+      const bilder = [];
+      for (const f of files) bilder.push(...await toJpegs(f));
+      if (bilder.length > 8) throw new Error("Zu viele Bilder für die KI");
+      return askKi({ bilder });
+    }, async () => {
+      if (run !== photoRun) return []; // inzwischen abgebrochen
+      const lines = [];
+      for (const f of files) lines.push(...await readImage(f));
+      return parseLines(lines, true);
+    });
     if (run !== photoRun) return;
-    const found = parseLines(lines, true);
     if (!found.length) return photoState("Nichts gefunden", "Auf dem Bild war keine Zutat zu erkennen. Probier einen schärferen oder größeren Ausschnitt.");
-    drawFound(found);
+    drawFound(found, null, how);
   } catch {
     if (run === photoRun) photoState("Das hat nicht geklappt", navigator.onLine ? "Das Bild ließ sich nicht lesen. Versuch es bitte mit einem anderen." : "Beim ersten Mal brauchst du dafür Internet.");
   }
@@ -234,9 +295,9 @@ function sameItem(a, b) {
   while (k < Math.min(a.length, b.length) - i && a.at(-1 - k) === b.at(-1 - k)) k++;
   return Math.max(a.length, b.length) - i - k <= 1;
 }
-function drawFound(found, item = null) {
+function drawFound(found, item = null, how = "") {
   splitItem = item;
-  photoState(item ? "Eintrag aufteilen" : "Das habe ich gelesen", "Nur Angehaktes kommt auf die Liste. Text antippen zum Verbessern, ein Komma trennt.");
+  photoState(item ? "Eintrag aufteilen" : "Das habe ich gelesen", `${how} Nur Angehaktes kommt auf die Liste. Text antippen zum Verbessern, ein Komma trennt.`.trim());
   // Beim Aufteilen zählt auch, was davon schon abgehakt ist.
   const all = items(view()).filter(i => i.id !== item?.id && (item || !i.done));
   const find = t => all.find(i => sameItem(i.t, t)) || (/ \/ /.test(t) && t.split(" / ").every(x => all.some(i => sameItem(i.t, x))) ? { either: true } : null);
@@ -291,4 +352,11 @@ $("text").addEventListener("paste", e => {
   e.preventDefault();
   openPhotos(files);
 });
+const drawKi = () => {
+  $("ki").hidden = !kiReady;
+  $("ki").setAttribute("aria-pressed", kiOn());
+  $("ki").querySelector("small").textContent = kiOn() ? "Eingeschaltet. Bilder und lange Texte gehen zum Lesen an Anthropic" : "Ausgeschaltet. Alles wird auf diesem Handy gelesen";
+};
+$("menuGo").addEventListener("click", drawKi);
+$("ki").onclick = () => { store.set("kiOff", kiOn()); drawKi(); };
 render(true); // „Aufteilen“ an langen Einträgen ergänzen
