@@ -27,7 +27,9 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
 <main>
   <form id="add">
     <input id="text" aria-label="Was fehlt?" placeholder="Was fehlt?" autocomplete="off" enterkeyhint="done" maxlength="200">
+    <button type="button" id="pic" aria-label="Screenshot einlesen"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4"/></svg></button>
     <button aria-label="Hinzufügen">+</button>
+    <input id="picFile" type="file" accept="image/*" multiple hidden>
   </form>
   <p id="status" role="status" hidden></p>
   <div id="shopping"></div>
@@ -45,6 +47,16 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
   <p id="clearInfo"></p>
   <button id="clearTicked" class="main">Nur Abgehaktes entfernen</button>
   <button id="clearAll" class="hold"><span>Gedrückt halten: alles löschen</span></button>
+  <button class="plain" data-close>Abbrechen</button>
+</dialog>
+
+<dialog id="photo">
+  <h2></h2>
+  <p id="photoInfo" role="status"></p>
+  <form id="photoForm">
+    <ul id="found"></ul>
+    <button id="photoAdd" class="main" hidden></button>
+  </form>
   <button class="plain" data-close>Abbrechen</button>
 </dialog>
 
@@ -115,5 +127,6 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
 <script src="config.js"></script>
 <script src="abteilungen.js"></script>
 <script src="app.js"></script>
+<script src="foto.js"></script>
 </body>
 </html>
