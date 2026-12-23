@@ -479,53 +479,50 @@ function askPush() {
   const kind = askKind(), people = view().people || {};
   if ($("ask").open) { if (!kind) closeAsk(); return true; }
   // Auf dem iPhone vor der Namensfrage: Die App auf dem Homescreen fragt sonst ein zweites Mal.
-  if (!kind || (kind !== "install" && !people[me]) || Date.now() - askedAt < 4 * 36e5 || document.querySelector("dialog[open]")) return false;
-  drawAsk(kind);
+  if (!kind || (kind !== "install" && !people[me]) || Date.now() - askedAt < 4 * 36e5 || Date.now() < store.get("askPause", 0) || document.querySelector("dialog[open]")) return false;
+  drawAsk();
   askDone = false;
   $("ask").showModal();
   return true;
 }
-function drawAsk(kind) {
-  const [title, text, steps, go] = {
-    ask: ["Nachrichten erlauben", "Damit du mitbekommst, wenn jemand einkaufen geht oder etwas auf die Liste setzt.", ["Unten auf „Erlauben“ tippen", "Im kleinen Fenster noch einmal „Erlauben“ wählen"], "Erlauben"],
-    blocked: ["Nachrichten sind blockiert", "Dein Handy lässt sie für diese App gerade nicht zu. So schaltest du sie frei:",
-      IS_IOS ? ["Einstellungen vom iPhone öffnen", "Auf „Mitteilungen“ tippen und „Einkauf“ suchen", "„Mitteilungen erlauben“ einschalten", "Hierher zurückkommen"]
-        : ["Lange auf das Symbol der App (oder deines Browsers) drücken und „App-Info“ öffnen", "„Benachrichtigungen“ einschalten", "Im Browser: neben der Adresse auf das Symbol tippen und Benachrichtigungen erlauben", "Hierher zurückkommen"], "Ich habe es erlaubt"],
-    install: ["Leg die App auf deinen Homescreen", "Nur so bekommst du Nachrichten, wenn jemand einkaufen geht.", ["Auf „Teilen“ tippen (Viereck mit Pfeil nach oben, manchmal hinter •••)", "„Zum Home-Bildschirm“ wählen", "„Als Web-App öffnen“ anlassen, falls es dasteht, und „Hinzufügen“ tippen", "Die App „Einkauf“ vom Homescreen öffnen"], ""],
-  }[kind];
-  $("ask").querySelector("h2").textContent = title;
-  $("askText").textContent = text;
-  $("askSteps").replaceChildren(...steps.map(t => el("li", "", t)));
-  $("askGo").textContent = go;
-  $("askGo").hidden = !go;
+// Bewusst ohne Erklärung. Nur wenn der Knopf allein nicht reicht, kommt nach dem Tippen eine kurze Zeile.
+const ASK_HINT = {
+  install: "Erst: Teilen → „Zum Home-Bildschirm“. Dann die App dort öffnen.",
+  blocked: IS_IOS ? "Einstellungen → Mitteilungen → Einkauf → erlauben" : "App-Info → Benachrichtigungen → einschalten",
+};
+function drawAsk() {
   $("askGo").disabled = false;
   $("askInfo").textContent = "";
-  $("askLater").textContent = kind === "install" ? "Erst mal im Browser weitermachen" : "Jetzt nicht";
 }
 $("askGo").onclick = async () => {
+  if (askKind() === "install") return $("askInfo").textContent = ASK_HINT.install;
   $("askGo").disabled = true;
   try {
     if (await enablePush()) {
       closeAsk();
-      toast("Nachrichten sind an");
+      toast("Mitteilungen sind an");
       testNote();
-    } else if (Notification.permission === "denied") {
-      drawAsk("blocked");
-      $("askInfo").textContent = "Noch nicht erlaubt.";
-    } else $("askInfo").textContent = "Fast! Tippe noch einmal und wähle dann „Erlauben“.";
-  } catch { $("askInfo").textContent = "Das hat nicht geklappt. Prüfe dein Netz und tippe noch einmal."; }
+    } else if (Notification.permission === "denied") $("askInfo").textContent = ASK_HINT.blocked;
+  } catch { $("askInfo").textContent = "Bitte noch einmal tippen."; }
   $("askGo").disabled = false;
 };
 $("askLater").onclick = closeAsk;
+$("askHave").onclick = () => {
+  // Im iPhone-Browser stimmt das meist (App liegt schon auf dem Homescreen): dort nie wieder fragen.
+  // Sonst eine Woche Ruhe, falls jemand nur schnell weggetippt hat.
+  store.set("askPause", askKind() === "install" ? 1e15 : Date.now() + 7 * DAY);
+  const allowed = canPush && Notification.permission === "granted";
+  closeAsk();
+  if (allowed) enablePush().then(render).catch(() => {});
+};
 $("ask").addEventListener("cancel", e => e.preventDefault());
 // Zweimal „Zurück“ schließt Fenster trotzdem: dann wieder öffnen.
 $("ask").addEventListener("close", () => askDone ? render() : $("ask").showModal());
 for (const d of document.querySelectorAll("dialog:not(#ask)")) d.addEventListener("close", () => askPush());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  // Aus den Einstellungen zurück: Anzeige anpassen
-  const kind = askKind();
-  if ($("ask").open && kind && !$("askGo").disabled) drawAsk(kind);
+  // Aus den Einstellungen zurück: Hinweis weg
+  if ($("ask").open && askKind() && !$("askGo").disabled) drawAsk();
 });
 const toast2 = t => $("push").querySelector("small").textContent = t;
 // „Ich gehe einkaufen“ gilt höchstens eine Stunde, damit es niemand vergisst.
