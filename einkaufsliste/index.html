@@ -50,6 +50,16 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
   <button class="plain" data-close>Abbrechen</button>
 </dialog>
 
+<dialog id="ask">
+  <img src="icon-192.png" alt="" width="88" height="88">
+  <h2></h2>
+  <p id="askText"></p>
+  <ol id="askSteps"></ol>
+  <p id="askInfo" role="status"></p>
+  <button id="askGo" class="main"></button>
+  <button id="askLater" class="plain"></button>
+</dialog>
+
 <dialog id="photo">
   <h2></h2>
   <p id="photoInfo" role="status"></p>

@@ -190,6 +190,7 @@ function render(fresh) {
   if ($("status").textContent !== msg) $("status").textContent = msg;
   $("status").hidden = !msg;
 
+  if (askPush()) return;
   // Name erst abfragen, wenn wir wissen, wer schon dabei ist.
   if (loaded && !denied && !people[me] && !$("who").open) openWho();
   else if ($("who").open && !people[me]) drawPeople(people);
@@ -439,23 +440,93 @@ function syncPush() {
   synced = me;
   saveSub().catch(() => {});
 }
+// Fragt nach der Erlaubnis und meldet das Gerät an. Muss direkt aus einem Tippen heraus starten.
+async function enablePush() {
+  if (await Notification.requestPermission() !== "granted") return false;
+  await Promise.race([saveSub(), new Promise((_, no) => setTimeout(() => no(new Error("Zeit")), 20000))]);
+  store.set("pushOff", false);
+  return true;
+}
+const testNote = () => sendNote("Nachrichten sind an", "So sieht es aus, wenn jemand etwas ergänzt.", true).catch(() => 0);
 $("push").onclick = async () => {
   if (pushOn()) {
+    store.set("pushOff", true); // bewusst aus: nicht mehr danach fragen
     change({ ["push/subs/" + device]: null });
     try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe(); } catch {}
     return drawMenu();
   }
   if (!canPush) return toast2(IS_IOS ? "Leg die App dafür neu auf den Homescreen: „Einladen“-Link in Safari öffnen, Teilen, „Zum Home-Bildschirm“, „Als Web-App öffnen“ an." : "Dieser Browser kann keine Nachrichten empfangen.");
   try {
-    if (await Notification.requestPermission() !== "granted") return toast2("Nachrichten sind blockiert. Erlaube sie in den Einstellungen deines Handys unter Mitteilungen.");
-    await saveSub();
+    if (!await enablePush()) return toast2("Nachrichten sind blockiert. Erlaube sie in den Einstellungen deines Handys unter Mitteilungen.");
     drawMenu();
     toast2("Eingeschaltet. Testnachricht kommt gleich …");
-    let n = 0;
-    try { n = await sendNote("Nachrichten sind an", "So sieht es aus, wenn jemand etwas ergänzt.", true); } catch {}
-    toast2(n ? "Eingeschaltet. Tippen zum Ausschalten" : "Eingeschaltet, aber die Testnachricht ging nicht raus. Sag bitte Bescheid.");
+    toast2(await testNote() ? "Eingeschaltet. Tippen zum Ausschalten" : "Eingeschaltet, aber die Testnachricht ging nicht raus. Sag bitte Bescheid.");
   } catch { toast2("Das hat nicht geklappt. Bitte später noch einmal versuchen."); }
 };
+
+/* Großer Bildschirm für alle, die noch keine Nachrichten bekommen. Kommt bei jedem Öffnen wieder,
+   außer jemand hat sie im Menü bewusst ausgeschaltet. */
+const isApp = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+let askedAt = 0, askDone = false;
+const closeAsk = () => { askDone = true; askedAt = Date.now(); $("ask").close(); };
+function askKind() {
+  if (!loaded || denied || !pushReady() || store.get("pushOff") || pushOn()) return null;
+  if (IS_IOS && !isApp) return "install"; // Das iPhone erlaubt Nachrichten nur vom Homescreen aus
+  if (!canPush) return null;
+  return Notification.permission === "denied" ? "blocked" : "ask";
+}
+function askPush() {
+  const kind = askKind(), people = view().people || {};
+  if ($("ask").open) { if (!kind) closeAsk(); return true; }
+  // Auf dem iPhone vor der Namensfrage: Die App auf dem Homescreen fragt sonst ein zweites Mal.
+  if (!kind || (kind !== "install" && !people[me]) || Date.now() - askedAt < 4 * 36e5 || document.querySelector("dialog[open]")) return false;
+  drawAsk(kind);
+  askDone = false;
+  $("ask").showModal();
+  return true;
+}
+function drawAsk(kind) {
+  const [title, text, steps, go] = {
+    ask: ["Nachrichten erlauben", "Damit du mitbekommst, wenn jemand einkaufen geht oder etwas auf die Liste setzt.", ["Unten auf „Erlauben“ tippen", "Im kleinen Fenster noch einmal „Erlauben“ wählen"], "Erlauben"],
+    blocked: ["Nachrichten sind blockiert", "Dein Handy lässt sie für diese App gerade nicht zu. So schaltest du sie frei:",
+      IS_IOS ? ["Einstellungen vom iPhone öffnen", "Auf „Mitteilungen“ tippen und „Einkauf“ suchen", "„Mitteilungen erlauben“ einschalten", "Hierher zurückkommen"]
+        : ["Lange auf das Symbol der App (oder deines Browsers) drücken und „App-Info“ öffnen", "„Benachrichtigungen“ einschalten", "Im Browser: neben der Adresse auf das Symbol tippen und Benachrichtigungen erlauben", "Hierher zurückkommen"], "Ich habe es erlaubt"],
+    install: ["Leg die App auf deinen Homescreen", "Nur so bekommst du Nachrichten, wenn jemand einkaufen geht.", ["Auf „Teilen“ tippen (Viereck mit Pfeil nach oben, manchmal hinter •••)", "„Zum Home-Bildschirm“ wählen", "„Als Web-App öffnen“ anlassen, falls es dasteht, und „Hinzufügen“ tippen", "Die App „Einkauf“ vom Homescreen öffnen"], ""],
+  }[kind];
+  $("ask").querySelector("h2").textContent = title;
+  $("askText").textContent = text;
+  $("askSteps").replaceChildren(...steps.map(t => el("li", "", t)));
+  $("askGo").textContent = go;
+  $("askGo").hidden = !go;
+  $("askGo").disabled = false;
+  $("askInfo").textContent = "";
+  $("askLater").textContent = kind === "install" ? "Erst mal im Browser weitermachen" : "Jetzt nicht";
+}
+$("askGo").onclick = async () => {
+  $("askGo").disabled = true;
+  try {
+    if (await enablePush()) {
+      closeAsk();
+      toast("Nachrichten sind an");
+      testNote();
+    } else if (Notification.permission === "denied") {
+      drawAsk("blocked");
+      $("askInfo").textContent = "Noch nicht erlaubt.";
+    } else $("askInfo").textContent = "Fast! Tippe noch einmal und wähle dann „Erlauben“.";
+  } catch { $("askInfo").textContent = "Das hat nicht geklappt. Prüfe dein Netz und tippe noch einmal."; }
+  $("askGo").disabled = false;
+};
+$("askLater").onclick = closeAsk;
+$("ask").addEventListener("cancel", e => e.preventDefault());
+// Zweimal „Zurück“ schließt Fenster trotzdem: dann wieder öffnen.
+$("ask").addEventListener("close", () => askDone ? render() : $("ask").showModal());
+for (const d of document.querySelectorAll("dialog:not(#ask)")) d.addEventListener("close", () => askPush());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  // Aus den Einstellungen zurück: Anzeige anpassen
+  const kind = askKind();
+  if ($("ask").open && kind && !$("askGo").disabled) drawAsk(kind);
+});
 const toast2 = t => $("push").querySelector("small").textContent = t;
 // „Ich gehe einkaufen“ gilt höchstens eine Stunde, damit es niemand vergisst.
 const SHOP_TIME = 60 * 60e3;
@@ -495,12 +566,13 @@ $("menuGo").onclick = () => { drawMenu(); $("menu").showModal(); };
 
 /* ---------- Für die Entwickler-App ---------- */
 const OS = IS_IOS ? "iPhone/iPad" : /Android/.test(navigator.userAgent) ? "Android" : "Computer";
+const pushState = () => pushOn() ? "an" : store.get("pushOff") ? "bewusst aus" : IS_IOS && !isApp ? "nicht auf dem Homescreen" : !canPush ? "nicht möglich" : Notification.permission === "denied" ? "blockiert" : "aus";
 let lastPing;
 function syncDevice() {
   const s = view(), d = s.devices?.[device];
   if (lastPing !== undefined && (s.ping || 0) !== lastPing) checkUpdate();
   lastPing = s.ping || 0;
-  if (s.people?.[me] && (d?.v !== self.VERSION || d.by !== me || Date.now() - d.at > DAY)) change({ ["devices/" + device]: { by: me, v: self.VERSION, os: OS, at: Date.now() } });
+  if (s.people?.[me] && (d?.v !== self.VERSION || d.by !== me || Date.now() - d.at > DAY || d.push !== pushState())) change({ ["devices/" + device]: { by: me, v: self.VERSION, os: OS, at: Date.now(), push: pushState() } });
 }
 $("reportGo").onclick = () => { $("menu").close(); $("report").showModal(); };
 $("reportForm").onsubmit = e => {
@@ -523,16 +595,15 @@ $("invite").onclick = async () => {
     else { await navigator.clipboard.writeText(url); toast("Link kopiert"); }
   } catch (e) { if (e.name !== "AbortError") toast(url); }
 };
-const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 function installHint(text, action) {
-  if (standalone || store.get("noInstall")) return;
+  if (isApp || store.get("noInstall")) return;
   $("install").firstElementChild.textContent = text;
   $("installGo").hidden = !action;
   $("installGo").onclick = action;
   $("install").hidden = false;
 }
 $("installX").onclick = () => { $("install").hidden = true; store.set("noInstall", true); };
-if (IS_IOS) installHint("Auf den Homescreen: unten auf Teilen tippen, dann „Zum Home-Bildschirm“.");
+if (IS_IOS && !RELAY) installHint("Auf den Homescreen: unten auf Teilen tippen, dann „Zum Home-Bildschirm“.");
 addEventListener("beforeinstallprompt", e => {
   e.preventDefault();
   installHint("Als App auf den Homescreen legen?", () => { e.prompt(); $("install").hidden = true; });

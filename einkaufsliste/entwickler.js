@@ -61,7 +61,7 @@ function draw() {
   $("online").textContent = `Online ist Version ${latest}.`;
   $("devices").replaceChildren(...list("devices").map(d => {
     const li = el("li"), box = el("div", "", who(d.by));
-    box.append(el("small", "", `${d.os || "Gerät"}, zuletzt geöffnet: ${day(d.at)}`));
+    box.append(el("small", "", `${d.os || "Gerät"}, zuletzt geöffnet: ${day(d.at)}${d.push ? `. Nachrichten: ${d.push}` : ""}`));
     li.append(box, el("span", d.v >= latest ? "ok" : "old", d.v >= latest ? "aktuell" : `Version ${d.v}`));
     return li;
   }));
