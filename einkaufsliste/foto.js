@@ -66,21 +66,60 @@ function splitMixed(text) {
   next();
   return out.map(x => x.replace(/\u0002/g, " "));
 }
-function parseLines(lines) {
+/* Zeilen aufräumen, bevor sie zerlegt werden */
+const BULLET = /^\s*(?:[^\p{L}\p{N}\s"„(/]+|[oO](?=\s+[\p{L}\d])|0(?=\s+\p{L})|\d{1,2}[.)](?=\s))\s*/u;
+const UI = /^(?:aufteilen|erledigt|einkauf fertig|einkaufsliste\b.*men.*|was fehlt.*|verbinde.*|die liste ist leer.*)$/i;
+// Typische Lesefehler (Brezein statt Brezeln) nur dann ändern, wenn dadurch eine bekannte Zutat entsteht.
+function fixWord(w) {
+  if (w.length < 4 || isKnown(w)) return w;
+  const tries = [];
+  for (const [a, b] of [["i", "l"], ["l", "i"], ["I", "l"], ["1", "l"], ["0", "o"], ["rn", "m"], ["m", "rn"], ["ii", "ü"], ["B", "ß"]])
+    for (let i = w.indexOf(a, 1); i > 0; i = w.indexOf(a, i + 1)) tries.push(w.slice(0, i) + b + w.slice(i + a.length));
+  return tries.find(x => (findWord(x.toLowerCase()) || { w: "" }).w.length >= 4) || w;
+}
+// Ergibt null für Zeilen, die nicht zum Text gehören (Statusleiste, Knöpfe, Überschriften).
+function cleanLine(line, n) {
+  const names = Object.values(view().people || {}).map(p => p.name.toLowerCase());
+  line = line.trim();
+  // Zeile aus der Einkaufsliste selbst: „Milch — 2 + Papa X“
+  line = line.replace(/\s*[-—–−]?\s*(\d{1,2})\s*\+\s*\p{Lu}\p{L}*\s*[xX×]$/u, (all, q) => q > 1 ? ` ${q}x` : "");
+  line = line.replace(/\s*[-—–−]?\s*(?:\d+\s*\+?\s*)?(\p{L}+)\s+[X×]$/u, (all, name) => names.includes(name.toLowerCase()) ? "" : all);
+  const bare = line.replace(BULLET, "").trim().toLowerCase();
+  if (!bare || names.includes(bare) || UI.test(bare) || DEPT_NAMES.some(d => d.toLowerCase() === bare)) return null;
+  const known = words(line).some(isKnown);
+  if (!n && /^\d{1,2}[:.]\d{2}(?!\d)/.test(line) && !known) return null; // Statusleiste
+  return line.replace(/\p{L}[\p{L}\d]+/gu, fixWord)
+    .replace(/(?<=\p{L})\s+[|Il]\s+(?=\p{Lu})/gu, " / "); // Schrägstrich
+}
+// Macht umgebrochene Zeilen wieder ganz: „Cocktailto-“ + „maten“, offene Klammern, „Creme fraiche /“ + „Schmand“.
+function joinLines(lines) {
+  const out = [];
+  let flow = false; // Fließtext mit Silbentrennung: Hier sagt ein Zeilenende nichts über ein neues Teil.
+  for (const line of lines) {
+    if (line == null) { out.push(null); flow = false; continue; }
+    const last = out[out.length - 1], text = line.replace(BULLET, "");
+    if (last == null) { out.push(line); continue; }
+    const open = last.lastIndexOf("(") > Math.max(0, last.lastIndexOf(")"));
+    if (/\p{L}-$/u.test(last) && /^\p{Ll}/u.test(text) && !/^(?:und|oder)\s/.test(text)) { out[out.length - 1] = last.slice(0, -1) + text; flow = true; }
+    else if (open || /\/$/.test(last) || /^[(/]\s*\p{L}/u.test(line) || (/\d$/.test(last) && /^(?:stück|stk)/i.test(text)) || (flow && !(BULLET.test(line) && text !== line)))
+      out[out.length - 1] = last + " " + text;
+    else { out.push(line); flow = false; }
+  }
+  return out.filter(x => x != null);
+}
+function parseLines(lines, ocr = false) {
   const found = new Map();
   let carry = "", last = null; // „… noch 2“ am Zeilenende gehört zur nächsten Zeile
-  lines = [...lines];
-  for (let n = 0; n < lines.length; n++) {
-    let line = lines[n];
+  if (ocr) lines = lines.map(cleanLine);
+  for (let line of joinLines(lines.map(l => l && l.trim()))) {
     // Uhrzeiten (Chat, Statusleiste) samt Häkchen dahinter weg
     line = line.replace(/(?<!\d)\d{1,2}[:.]\d{2}(?!\d)(?:\s*uhr)?(?!\s*(?:l|kg|g|€)\b).{0,4}$/i, "").replace(/^\s*\d{1,2}:\d{2}\s*/, "").trim();
     // Aufzählungszeichen und Kästchen, die gern als O, © oder [] gelesen werden
-    const bullet = /^\s*(?:[^\p{L}\p{N}\s"„(]+|[oO](?=\s+[\p{L}\d])|0(?=\s+\p{L})|\d{1,2}[.)](?=\s))\s*/u.exec(line);
+    const bullet = BULLET.exec(line);
     if (bullet) line = line.slice(bullet[0].length);
     // Das kleine l für Liter sieht aus wie I, | oder 1
     line = line.replace(/(\d)\s*[I|](?=\s|$)/g, "$1 l").replace(/(\d[.,]\d)1\s*(?=[A-ZÄÖÜ])/g, "$1 l ");
-    // Eine offene Klammer geht in der nächsten Zeile weiter.
-    for (let k = 0; k < 2 && n + 1 < lines.length && line.lastIndexOf("(") > Math.max(0, line.lastIndexOf(")")); k++) line += " " + lines[++n].trim();
+    line = line.replace(/(?<=\p{L})\s*\/\s*(?=\p{L})/gu, " / "); // „oder“: bleibt ein Eintrag
     const notes = [];
     line = line.replace(/\(([^()]*\p{L}[^()]*)(?:\)|$)/gu, (all, x) => AMOUNT.test(x.trim()) || /^\d+\s*(?:x|stück|stk\.?)$/i.test(x.trim()) ? all : ` \u0001${notes.push(x.trim()) - 1}\u0001 `);
     const parts = line.split(/,(?!\d)|[;&!?|•]|(?<!\b(?:stk|st|ca|gr|pck|evtl|vllt))\.(?=\s|$)|\s\+\s|\s(?:und|sowie|oder|u\.)\s/i)
@@ -171,7 +210,7 @@ async function openPhotos(files) {
     const lines = [];
     for (const f of files) lines.push(...await readImage(f));
     if (run !== photoRun) return;
-    const found = parseLines(lines);
+    const found = parseLines(lines, true);
     if (!found.length) return photoState("Nichts gefunden", "Auf dem Bild war keine Zutat zu erkennen. Probier einen schärferen oder größeren Ausschnitt.");
     drawFound(found);
   } catch {
@@ -184,18 +223,32 @@ function photoState(title, info) {
   $("found").replaceChildren();
   $("photoAdd").hidden = true;
 }
+// Steht das schon da, auch leicht anders geschrieben? „Brot“ = „Brot für Morgen“, „Brezein“ = „Brezeln“
+const plain = t => t.toLowerCase().replace(/\([^)]*\)?/g, "").replace(/für (?:heute|morgen|übermorgen)|evtl\.?/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+function sameItem(a, b) {
+  a = plain(a); b = plain(b);
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1 || a.replace(/\D/g, "") !== b.replace(/\D/g, "")) return false;
+  let i = 0, k = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  while (k < Math.min(a.length, b.length) - i && a.at(-1 - k) === b.at(-1 - k)) k++;
+  return Math.max(a.length, b.length) - i - k <= 1;
+}
 function drawFound(found, item = null) {
   splitItem = item;
   photoState(item ? "Eintrag aufteilen" : "Das habe ich gelesen", "Nur Angehaktes kommt auf die Liste. Text antippen zum Verbessern, ein Komma trennt.");
-  const have = new Map(items(view()).filter(i => !i.done && i.id !== item?.id).map(i => [i.t.toLowerCase(), i.q || 1]));
+  // Beim Aufteilen zählt auch, was davon schon abgehakt ist.
+  const all = items(view()).filter(i => i.id !== item?.id && (item || !i.done));
+  const find = t => all.find(i => sameItem(i.t, t)) || (/ \/ /.test(t) && t.split(" / ").every(x => all.some(i => sameItem(i.t, x))) ? { either: true } : null);
   // Sicheres zuerst, Unsicheres (Namen, ganze Sätze) unten und ohne Haken
   $("found").replaceChildren(...found.sort((a, b) => b.sure - a.sure).map(({ t, q, sure, note }) => {
-    const li = el("li"), tick = el("input"), text = el("input"), old = have.get(t.toLowerCase());
+    const li = el("li"), tick = el("input"), text = el("input"), old = find(t), raise = old && !old.either && !old.done && q > (old.q || 1);
     tick.type = "checkbox";
-    tick.checked = sure && !(old >= q);
+    tick.checked = sure && (!old || !!raise);
     tick.setAttribute("aria-label", t + " übernehmen");
     tick.onchange = countFound;
-    text.value = q > 1 ? `${q}x ${t}` : t;
+    const name = raise ? old.t : t;
+    text.value = q > 1 ? `${q}x ${name}` : name;
     text.maxLength = 200;
     text.autocomplete = "off";
     text.setAttribute("aria-label", "Eintrag");
@@ -203,7 +256,7 @@ function drawFound(found, item = null) {
     const box = el("div");
     box.append(text);
     if (note) box.append(el("small", "", note));
-    if (old) box.append(el("small", "", `Steht schon auf der Liste${old > 1 || q > 1 ? ` (${old}×)` : ""}`));
+    if (old) box.append(el("small", "", old.done ? "Schon abgehakt" : `Steht schon auf der Liste${old.q > 1 || raise ? ` (${old.q || 1}×)` : ""}`));
     li.append(tick, box);
     return li;
   }));
@@ -213,8 +266,8 @@ function drawFound(found, item = null) {
 const ticked = () => [...$("found").children].filter(li => li.querySelector("[type=checkbox]").checked).flatMap(li => li.querySelector("div input").value.split(/,(?!\d)(?![^(]*\))/)).map(w => w.trim()).filter(Boolean);
 function countFound() {
   const n = ticked().length;
-  $("photoAdd").textContent = n ? `${n} hinzufügen` : "Nichts ausgewählt";
-  $("photoAdd").disabled = !n;
+  $("photoAdd").textContent = n ? `${n} hinzufügen` : splitItem ? "Nur langen Eintrag entfernen" : "Nichts ausgewählt";
+  $("photoAdd").disabled = !n && !splitItem;
 }
 $("photoForm").onsubmit = e => {
   e.preventDefault();
