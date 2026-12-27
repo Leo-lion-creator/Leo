@@ -67,21 +67,26 @@ async function flush() {
   render();
   noteSoon();
 }
+// Fotos liegen unter zfotos und kommen hier absichtlich nicht mit (alles bis „y“), sonst lädt jedes Öffnen alle Bilder.
+const NO_PHOTOS = "?orderBy=%22%24key%22&endAt=%22y%22";
+let filter = NO_PHOTOS, everOpen = false;
 function connect() {
   if (!DB || !code) return;
   stream?.close();
-  const es = stream = new EventSource(`${DB}/listen/${code}.json`);
+  const es = stream = new EventSource(`${DB}/listen/${code}.json${filter}`);
   const got = fn => e => {
     if (es !== stream) return;
     const { path, data } = JSON.parse(e.data);
     server = fn(path, data);
-    loaded = online = true; denied = false;
+    loaded = online = everOpen = true; denied = false;
     store.set("server", server);
     addDue();
     render();
     flush();
     syncPush();
     syncDevice();
+    cheerHero(view());
+    self.keepPics?.();
   };
   es.addEventListener("put", got((path, data) => put(server, path, data)));
   es.addEventListener("patch", got((path, data) => applyPatch(server, data, path)));
@@ -91,7 +96,9 @@ function connect() {
     online = false;
     render();
     if (es.readyState === EventSource.CLOSED) {
-      try { const r = await fetch(`${DB}/listen/${code}.json?shallow=true`); denied = r.status === 401 || r.status === 403; } catch {}
+      try { const r = await fetch(`${DB}/listen/${code}.json?shallow=true`); denied = r.status === 401 || r.status === 403;
+        if (r.ok && !everOpen) filter = filter ? "" : NO_PHOTOS; // Falls die Datenbank den Filter ablehnt
+      } catch {}
       render();
       setTimeout(() => es === stream && connect(), 5000);
     }
@@ -103,17 +110,21 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const items = s => Object.entries(s.items || {}).filter(([, i]) => i && i.t).map(([id, i]) => ({ id, ...i }))
   .sort((a, b) => !!a.done - !!b.done || a.at - b.at);
 function pill(person, tag = "span") {
-  const p = el(tag, "pill", person?.name || "?");
+  const p = el(tag, "pill", (person?.crown ? "👑 " : "") + (person?.name || "?"));
   p.style.background = person?.color || "#56616e";
   return p;
 }
 function itemRow(i, people) {
   const li = el("li", i.done ? "ticked" : "");
-  const b = el("button", "item"), q = i.q || 1;
-  b.setAttribute("aria-pressed", !!i.done);
-  b.append(el("i", "", "✓"), el("span", "", i.t));
-  b.onclick = () => change({ [`items/${i.id}/done`]: i.done ? null : true });
-  li.append(b);
+  const tick = el("button", "tick"), b = el("button", "item"), q = i.q || 1;
+  tick.setAttribute("aria-pressed", !!i.done);
+  tick.setAttribute("aria-label", i.t + " abhaken");
+  tick.append(el("i", "", "✓"));
+  tick.onclick = () => change({ [`items/${i.id}/done`]: i.done ? null : true });
+  b.append(el("span", "", i.t));
+  if (hasPic(i.t)) { b.append(el("em", "", "📷")); b.setAttribute("aria-label", i.t + ", Foto ansehen"); }
+  b.onclick = () => openPic(i.id);
+  li.append(tick, b);
   if (!i.done && self.isMixedText?.(i.t)) {
     const cut = el("button", "cut", "Aufteilen");
     cut.setAttribute("aria-label", "Langen Eintrag in einzelne Sachen aufteilen");
@@ -145,9 +156,12 @@ function itemRow(i, people) {
   return li;
 }
 let drawn;
+const picKey = t => wordKey(t.replace(AMOUNT_FRONT, "").trim() || t);
+let pics = {}; // Artikel → Zeitpunkt des Fotos. Das Foto gehört zum Artikel und ist beim nächsten Einkauf wieder da.
+const hasPic = t => !!pics[picKey(t)];
 function drawList(all, people, learned) {
   // Nur neu zeichnen, wenn sich etwas geändert hat, sonst gehen schnelle Tipper auf + verloren.
-  const now = JSON.stringify([all, people, learned]);
+  const now = JSON.stringify([all, people, learned, pics]);
   if (now === drawn) return;
   drawn = now;
   const groups = new Map([...DEPT_NAMES, "Erledigt"].map(d => [d, []]));
@@ -171,14 +185,15 @@ function openDept(text) {
 }
 function render(fresh) {
   if (fresh === true) drawn = null;
-  const s = view(), all = items(s), people = s.people || {};
+  const s = view(), all = items(s), people = crowned(s);
+  pics = s.pics || {};
   drawList(all, people, s.depts || {});
   drawShopping(s);
   syncWake();
   $("empty").hidden = all.length > 0 || !loaded;
   $("done").hidden = !all.length;
   $("me").hidden = !people[me];
-  if (people[me]) { $("me").textContent = people[me].name; $("me").style.background = people[me].color; }
+  if (people[me]) { $("me").textContent = (people[me].crown ? "👑 " : "") + people[me].name; $("me").style.background = people[me].color; }
 
   const l = s.last, n = l ? Object.keys(l.items || {}).length : 0;
   $("last").hidden = !(n && Date.now() - l.at < DAY);
@@ -294,6 +309,54 @@ $("add").onsubmit = e => {
   $("text").focus();
 };
 
+/* ---------- Einkaufs-Held ---------- */
+// trips/2026-12/<Person>/<Nummer>: Zeitpunkt. Wer im letzten Monat am öftesten einkaufen war, trägt die Krone,
+// bis ein neuer Monat einen neuen Helden bringt. War niemand einkaufen, bleibt sie, wo sie ist.
+const monthOf = d => isoDay(d).slice(0, 7);
+function ranking(s, month) {
+  return Object.entries(s.trips?.[month] || {}).filter(([id]) => s.people?.[id])
+    .map(([id, t]) => ({ id, n: Object.keys(t).length, last: Math.max(...Object.values(t)) }))
+    .sort((a, b) => b.n - a.n || a.last - b.last); // bei Gleichstand: wer es zuerst geschafft hat
+}
+function hero(s) {
+  const now = monthOf(new Date());
+  for (const m of Object.keys(s.trips || {}).filter(m => m < now).sort().reverse()) {
+    const best = ranking(s, m)[0];
+    if (best) return { ...best, month: m };
+  }
+  return null;
+}
+function crowned(s) {
+  const people = s.people || {}, h = hero(s);
+  return h ? { ...people, [h.id]: { ...people[h.id], crown: true } } : people;
+}
+const monthName = m => new Date(m + "-15T12:00").toLocaleDateString("de-DE", { month: "long" });
+let tripPath = null; // letzter eigener Einkauf, falls er zurückgeholt wird
+function countTrip(patch) {
+  const s = view(), now = Date.now(), month = monthOf(new Date());
+  // Mehrmals „Einkauf fertig“ kurz hintereinander ist ein Einkauf.
+  if (Object.values(s.trips?.[month]?.[me] || {}).some(at => now - at < 2 * 36e5)) return "";
+  tripPath = `trips/${month}/${me}/${newId()}`;
+  patch[tripPath] = now;
+  // Aufräumen: Es zählen nur der laufende Monat und der letzte mit Einkäufen.
+  for (const m of Object.keys(s.trips || {}).filter(m => m < month).sort().slice(0, -2)) patch["trips/" + m] = null;
+  const n = Object.keys(s.trips?.[month]?.[me] || {}).length + 1;
+  const best = Math.max(0, ...ranking(s, month).filter(x => x.id !== me).map(x => x.n));
+  return `Dein ${n}. Einkauf im ${monthName(month)}. ` + (n > best ? "Du liegst vorn! 👑" : n === best ? "Gleichstand ganz oben!" : `Noch ${best - n + 1} bis zur Spitze.`);
+}
+function drawHeroes() {
+  const s = view(), month = monthOf(new Date()), list = ranking(s, month);
+  $("heroes").hidden = !list.length;
+  $("heroes").querySelector("h3").textContent = `Einkäufe im ${monthName(month)}`;
+  $("heroes").querySelector("ol").replaceChildren(...list.map(x => { const li = el("li"); li.append(pill(crowned(s)[x.id]), el("b", "", x.n)); return li; }));
+}
+function cheerHero(s) {
+  const h = hero(s);
+  if (!h || !me || store.get("hero") === h.month) return;
+  store.set("hero", h.month);
+  toast(`👑 ${h.id === me ? "Du bist" : s.people[h.id].name + " ist"} Einkaufs-Held im ${monthName(h.month)}!`);
+}
+
 /* ---------- Zurücksetzen ---------- */
 let shown = []; // nur was beim Öffnen zu sehen war, wird gelöscht – nicht, was gerade jemand ergänzt
 $("done").onclick = () => {
@@ -309,8 +372,11 @@ function clearItems(which) {
   for (const { id, ...data } of which) { patch["items/" + id] = null; saved[id] = data; }
   patch.last = { at: Date.now(), by: me, items: saved };
   if (amShopping()) patch["shopping/" + me] = null; // Einkauf fertig
+  tripPath = null;
+  const cheer = which.some(i => i.done) ? countTrip(patch) : "";
   $("clear").close();
   change(patch);
+  if (cheer) toast(cheer);
 }
 $("clearTicked").onclick = () => clearItems(shown.filter(i => i.done));
 let holdTimer;
@@ -327,6 +393,8 @@ $("clearAll").addEventListener("contextmenu", e => e.preventDefault());
 $("clear").addEventListener("close", holdEnd);
 $("restore").onclick = () => {
   const patch = { last: null };
+  if (tripPath && view().last?.by === me) patch[tripPath] = null; // war doch kein Einkauf
+  tripPath = null;
   for (const [id, i] of Object.entries(view().last?.items || {})) patch["items/" + id] = i;
   change(patch);
 };
@@ -358,6 +426,7 @@ function openWho() {
   $("who").querySelector("h2").textContent = mine ? "Dein Name und deine Farbe" : "Wer bist du?";
   $("name").value = mine?.name || "";
   $("whoClose").hidden = !mine;
+  if (mine) drawHeroes(); else $("heroes").hidden = true;
   if (mine) { $("people").replaceChildren(); document.querySelector("label[for=name]").textContent = "Dein Name"; }
   else drawPeople(people);
   drawColors();

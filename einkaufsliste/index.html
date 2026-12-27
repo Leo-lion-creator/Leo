@@ -60,6 +60,17 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
   <button id="askLater" class="plain">Jetzt nicht</button>
 </dialog>
 
+<dialog id="pic1" aria-labelledby="picName">
+  <h2 id="picName"></h2>
+  <img id="picImg" alt="" hidden>
+  <button id="picAdd" type="button">Foto hinzufügen</button>
+  <p id="picInfo" role="status"></p>
+  <button id="picTick" class="main"></button>
+  <div id="picEdit" hidden><button id="picChange">Foto ändern</button><button id="picRemove">Foto löschen</button></div>
+  <button class="plain" data-close>Schließen</button>
+  <input id="picPick" type="file" accept="image/*" hidden>
+</dialog>
+
 <dialog id="photo">
   <h2></h2>
   <p id="photoInfo" role="status"></p>
@@ -79,6 +90,7 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
     <div id="colors" role="group" aria-label="Deine Farbe"></div>
     <button class="main">Speichern</button>
   </form>
+  <div id="heroes" hidden><h3></h3><ol></ol></div>
   <button id="whoClose" class="plain" data-close>Abbrechen</button>
 </dialog>
 
@@ -139,5 +151,6 @@ document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="manife
 <script src="abteilungen.js"></script>
 <script src="app.js"></script>
 <script src="foto.js"></script>
+<script src="bild.js"></script>
 </body>
 </html>
