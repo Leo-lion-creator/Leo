@@ -2,7 +2,7 @@
 // lädt der Browser alle Dateien frisch und die App lädt sich neu.
 importScripts("version.js", "config.js");
 const CACHE = "einkauf-" + self.VERSION;
-const FILES = ["./", "app.js", "foto.js", "abteilungen.js", "version.js", "config.js", "style.css", "manifest.webmanifest", "manifest-ios.webmanifest", "icon-192.png"];
+const FILES = ["./", "app.js", "foto.js", "bild.js", "abteilungen.js", "version.js", "config.js", "style.css", "manifest.webmanifest", "manifest-ios.webmanifest", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil((async () => {
   // Nur eigene alte Pakete löschen, die Geschenke-App teilt sich den Speicher.

@@ -20,9 +20,9 @@ input{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--fi
 ul{list-style:none;margin:8px 0 0;padding:0}
 li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 .item{flex:1;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 8px 12px 0}
-.item i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center;font:700 15px/1 system-ui;color:transparent}
+.tick i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center;font:700 15px/1 system-ui;color:transparent}
 .item span{flex:1;overflow-wrap:anywhere}
-.ticked .item i{background:var(--green);border-color:var(--green);color:#fff}
+.ticked .tick i{background:var(--green);border-color:var(--green);color:#fff}
 .ticked .item span{text-decoration:line-through;color:var(--soft)}
 .ticked .pill{opacity:.6}
 .del{flex:none;width:44px;font-size:22px;color:var(--soft)}
@@ -90,3 +90,13 @@ li.long{flex-wrap:wrap;justify-content:flex-end;padding-bottom:8px}.long .item{f
 #askHave,#askLater{min-height:44px;margin-top:4px;font-size:15px;color:var(--soft)}#askLater{margin-top:0}
 #suggest{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #suggest button{background:var(--field);border-radius:99px;padding:0 18px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tick{flex:none;align-self:stretch;width:48px;margin-left:-6px;display:flex;align-items:center;padding:0 0 0 6px}
+.item{padding-left:0}.item em{flex:none;font-style:normal;font-size:15px}
+.long .item{flex:1 0 calc(100% - 48px)}
+#picImg{display:block;width:100%;max-height:50dvh;object-fit:contain;border-radius:12px;background:var(--field)}
+#picAdd{width:100%;min-height:150px;border:2px dashed var(--soft);border-radius:12px;color:var(--soft);font-weight:600}#picAdd:disabled{opacity:.5}
+#picInfo{margin:10px 0 0;min-height:0}#picInfo:empty{display:none}#picName{overflow-wrap:anywhere}
+#picEdit{display:flex;justify-content:center;gap:8px;margin-top:6px}#picEdit button{flex:1;font-size:15px;color:var(--soft)}
+#heroes{margin-top:18px}#heroes h3{font-size:15px;margin:0;color:var(--soft)}#heroes ol{list-style:none;margin:0;padding:0}
+#heroes li{justify-content:space-between;padding:8px 0}
+@media(max-width:359px){li>.pill{max-width:5.8em;padding-inline:7px;font-size:13px}.tick{width:42px}}
